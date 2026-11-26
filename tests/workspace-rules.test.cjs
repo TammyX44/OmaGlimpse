@@ -104,3 +104,16 @@ test('config and rules sanitise the same way', () => {
     assert.deepEqual(cfg.widgets.media.workspaces, Rules.normalize(sample))
   }
 })
+
+test('lists that crossed a QML signal (array-like objects) still count', () => {
+  const sequence = { length: 3, 0: 4, 1: 1, 2: 4 }
+  assert.deepEqual(Rules.normalize(sequence), [1, 4])
+  assert.deepEqual(Rules.format(sequence), '1, 4')
+  assert.equal(Rules.visibleOn(sequence, 4), true)
+  assert.equal(Rules.visibleOn(sequence, 2), false)
+  const cfg = Config.parseConfig(JSON.stringify({ widgets: { media: { workspaces: [2] } } }))
+  cfg.widgets.media.workspaces = sequence
+  assert.deepEqual(Config.widgetWorkspaces(cfg, 'media'), [1, 4])
+  assert.deepEqual(Rules.normalize({ length: -1 }), [])
+  assert.deepEqual(Rules.normalize({ length: 'x' }), [])
+})

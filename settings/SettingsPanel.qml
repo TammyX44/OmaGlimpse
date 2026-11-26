@@ -22,6 +22,7 @@ PanelWindow {
   property string layoutStatus: ""
   property bool layoutBusy: false
   property var cardMetrics: ({})
+  property int activeWorkspace: -1
   signal displaySelected(string name)
   signal editorChanged(string key, var value)
   signal undoRequested()
@@ -1367,6 +1368,18 @@ PanelWindow {
                   label: "Click-through (ignore all mouse input)"
                   checked: widgetSection.wcfg.clickThrough === true
                   onToggled: panel.widgetConfigChanged(widgetSection.wid, "clickThrough", value)
+                }
+
+                // Which workspaces this card shows on (empty = all)
+                WorkspaceControls {
+                  width: expandedSettings.rowWidth
+                  widgetId: widgetSection.wid
+                  workspaces: widgetSection.wcfg.workspaces
+                  activeWorkspace: panel.activeWorkspace
+                  labelWidth: expandedSettings.labelWidth
+                  textColor: panel.textColor
+                  accentColor: panel.accentColor
+                  onWorkspacesCommitted: function(list) { panel.widgetConfigChanged(widgetSection.wid, "workspaces", list) }
                 }
 
                 // Per-widget gauge size (for widgets that use gauges)

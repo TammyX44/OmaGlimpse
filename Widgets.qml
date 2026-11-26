@@ -1749,6 +1749,7 @@ PanelWindow {
       layoutStatus: root.layoutStatus
       layoutBusy: root.layoutSwitchPending
       cardMetrics: root.cardMetrics
+      activeWorkspace: root.activeWorkspace
       onDisplaySelected: function(name) { root.selectDisplay(name) }
       onEditorChanged: function(key, value) { root.updateEditor(key, value) }
       onUndoRequested: root.undoLayout()
