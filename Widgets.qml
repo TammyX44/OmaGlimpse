@@ -9,6 +9,7 @@ import "lib/WidgetTheme.js" as Theme
 import "lib/WidgetLayout.js" as Layout
 import "lib/WidgetResize.js" as Resize
 import "lib/LayoutProfiles.js" as Profiles
+import "lib/WorkspaceRules.js" as Workspaces
 import "widgets"
 import "components"
 import "settings"
@@ -174,16 +175,37 @@ PanelWindow {
     root.saveConfig()
   }
 
+  // Active workspace of this overlay's monitor. A card whose rule excludes it
+  // fades out and stops sampling; see `cardShownOnWorkspace`.
+  property var workspaceOverride: null
+  WorkspaceTracker {
+    id: workspaceTracker
+    screen: root.screen
+    override: root.workspaceOverride
+  }
+  readonly property int activeWorkspace: workspaceTracker.activeId
+
+  function cardShownOnWorkspace(widgetId) {
+    return Workspaces.visibleOn(Config.widgetWorkspaces(root.config, widgetId), workspaceTracker.activeId)
+  }
+  readonly property bool anyCardShown: {
+    var ids = root.allEnabledIds
+    for (var i = 0; i < ids.length; i++) if (root.cardShownOnWorkspace(ids[i])) return true
+    return false
+  }
+
   SamplingPolicy {
     id: samplingPolicy
     screenName: root.selectedDisplay
     enabled: root.visible && root.allEnabledIds.length > 0
-    monitoringEnabled: root.visible && root.allEnabledIds.length > 0
+    monitoringEnabled: root.visible && root.anyCardShown
   }
 
   GpuMonitor {
     id: gpuMonitor
     config: root.config
+    systemShown: root.cardShownOnWorkspace("systemMonitor")
+    temperatureShown: root.cardShownOnWorkspace("temperature")
     samplingEnabled: samplingPolicy.samplingEnabled
     samplingMultiplier: samplingPolicy.samplingMultiplier
   }
@@ -252,7 +274,7 @@ PanelWindow {
 
   function interactiveCardItemFor(widgetId) {
     var card = root.cardItemFor(widgetId)
-    if (!card || (!root.editMode && Config.widgetClickThrough(root.config, widgetId))) return null
+    if (!card || !card.workspaceShown || (!root.editMode && Config.widgetClickThrough(root.config, widgetId))) return null
     return card
   }
 
@@ -451,7 +473,7 @@ PanelWindow {
         width: cardLoader ? cardLoader.width : 0
         height: cardLoader ? cardLoader.height : 0
         radius: root.cardRadius
-        visible: cardLoader !== null && root.blurEnabled
+        visible: cardLoader !== null && root.blurEnabled && cardLoader.visible
       }
     }
   }
@@ -1206,7 +1228,10 @@ PanelWindow {
       var cards = []
       root.allEnabledIds.forEach(function(id) {
         var item = root.cardItemFor(id)
-        if (item) cards.push({id:id, x:item.x, y:item.y, width:item.width, height:item.height, visible:item.visible})
+        if (item) cards.push({id:id, x:item.x, y:item.y, width:item.width, height:item.height, visible:item.visible,
+          workspaces:Config.widgetWorkspaces(root.config, id), visibleOnWorkspace:item.workspaceShown,
+          opacity:item.opacity, samplingActive:item.widgetItem && item.widgetItem.samplingActive !== undefined
+            ? item.widgetItem.samplingActive : null})
       })
       var mediaCard = root.cardItemFor("media")
       var media = mediaCard ? mediaCard.widgetItem : null
@@ -1217,7 +1242,8 @@ PanelWindow {
         settingsLoaded:!!root.settingsPanel,
         gpu: {pollingEnabled: gpuMonitor.pollingEnabled, discoveryReady: gpuMonitor.discoveryReady,
           devices: gpuMonitor.devices},
-        activeLayoutKey:root.activeLayoutKey, currentLayoutKey:root.currentLayoutKey, cards:cards,
+        activeLayoutKey:root.activeLayoutKey, currentLayoutKey:root.currentLayoutKey,
+        activeWorkspace:root.activeWorkspace, workspaceSource:workspaceTracker.source, cards:cards,
         media: media ? {player:player ? player.dbusName : "", canSeek:media.canSeek,
           positionSupported:player ? player.positionSupported : false,
           lengthSupported:player ? player.lengthSupported : false,
@@ -1331,7 +1357,30 @@ PanelWindow {
       property real targetOpacity: Config.widgetCardOpacity(root.config, card.widgetId)
       opacity: 0
       Behavior on opacity {
-        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Style.duration(200); easing.type: Easing.OutCubic }
+      }
+
+      // Workspace rule. The card fades out when its workspace is left, and is
+      // only hidden (so it stops sampling) once the fade is done. It keeps its
+      // slot and its saved position the whole time; nothing here is persisted.
+      readonly property bool workspaceShown: root.cardShownOnWorkspace(card.widgetId)
+      property bool workspaceHidden: false
+      onWorkspaceShownChanged: {
+        if (card.workspaceShown) {
+          workspaceHideTimer.stop()
+          card.workspaceHidden = false
+          card.opacity = card.targetOpacity
+        } else {
+          card.opacity = 0
+          var fade = Style.duration(200)
+          if (fade === 0 || card.opacity === 0) card.workspaceHidden = true
+          else { workspaceHideTimer.interval = fade + 30; workspaceHideTimer.restart() }
+        }
+      }
+      Timer {
+        id: workspaceHideTimer
+        repeat: false
+        onTriggered: if (!card.workspaceShown) card.workspaceHidden = true
       }
 
       // Combined init: set cached size, fade in, start settle timer
@@ -1348,7 +1397,7 @@ PanelWindow {
         id: fadeInTimer
         interval: 50
         repeat: false
-        onTriggered: card.opacity = card.targetOpacity
+        onTriggered: card.opacity = card.workspaceShown ? card.targetOpacity : 0
       }
       Timer {
         id: settleTimer
@@ -1367,8 +1416,10 @@ PanelWindow {
         if (!root.dragInProgress) relayoutTimer.restart()
       }
 
-      // Hide the entire card when the widget itself is invisible.
-      visible: cardLoader.item ? cardLoader.item.visible : true
+      // Hidden once a workspace rule has faded the card out. The widget's own
+      // `visible` is not consulted: it is inherited from this card, so reading
+      // it back here would keep a hidden card hidden for good.
+      visible: !card.workspaceHidden
 
       // Click-through: when enabled, the card ignores all mouse input.
       readonly property bool clickThrough: !root.editMode && Config.widgetClickThrough(root.config, card.widgetId)
@@ -1563,7 +1614,7 @@ PanelWindow {
         function onWidgetConfigRefresh() {
           root.applyWidgetProps(cardLoader.item, card.widgetId)
           // Apply per-card opacity reactively
-          if (card.opacity > 0) card.opacity = card.targetOpacity
+          if (card.opacity > 0 && card.workspaceShown) card.opacity = card.targetOpacity
         }
       }
 
@@ -1887,6 +1938,7 @@ PanelWindow {
       layoutStatus: root.layoutStatus
       layoutBusy: root.layoutSwitchPending
       cardMetrics: root.cardMetrics
+      activeWorkspace: root.activeWorkspace
       onDisplaySelected: function(name) { root.selectDisplay(name) }
       onEditorChanged: function(key, value) { root.updateEditor(key, value) }
       onUndoRequested: root.undoLayout()
