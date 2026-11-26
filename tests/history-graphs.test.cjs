@@ -188,6 +188,20 @@ ShellRoot {
         eq(system.ramHistoryBreak, false)
       }
 
+      function test_leaving_power_saver_keeps_the_slow_points_joined() {
+        system.config = {widgets: {systemMonitor: {refreshInterval: 2000, showGpu: false}}}
+        system.ramHistory = []
+        system.historyWidestMs = 0
+        system.samplingMultiplier = 3
+        var base = Date.now() - 20000
+        for (var i = 0; i < 4; i++) system.updateMemInfo(meminfo(30 + i), base + i * 6000)
+        system.samplingMultiplier = 1
+        var graph = findChild(system, "ramHistoryGraph")
+        system.ramHistoryTime = base + 18000
+        eq(graph.lines.length, 1, "slow points stay one line after power saver ends")
+        eq(graph.lines[0].length, 4)
+      }
+
       function test_layout_fit_and_hide_rules() {
         var cpu = findChild(system, "cpuHistoryGraph")
         var ram = findChild(system, "ramHistoryGraph")
@@ -314,7 +328,7 @@ ShellRoot {
     })
     const output = result.stdout + result.stderr
     assert.equal(result.status, 0, output)
-    assert.match(output, /HISTORY_RUNTIME_TOTAL 9 passed, 0 failed/)
+    assert.match(output, /HISTORY_RUNTIME_TOTAL 10 passed, 0 failed/)
     assert.doesNotMatch(output, /HISTORY_RUNTIME_FAILED|FAIL!|ReferenceError|TypeError|Failed to load configuration|Binding loop/)
   } finally {
     if (process.env.HISTORY_KEEP_STAGE) console.log('HISTORY_STAGE ' + stage)

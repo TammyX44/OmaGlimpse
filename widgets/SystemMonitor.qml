@@ -106,13 +106,19 @@ BorderSurface {
   // Set by a pause or a lost baseline: the next reading starts a new line.
   property bool cpuHistoryBreak: false
   property bool ramHistoryBreak: false
-  readonly property real historyMaxGapMs: Sampling.interval(root.refreshInterval, root.samplingMultiplier) * 2.5
+  // Points recorded while power saver slowed sampling are further apart than the
+  // current interval, so the tolerance follows the widest interval seen since
+  // the history was last cleared, not just the one in effect now.
+  property real historyWidestMs: 0
+  readonly property real historyMaxGapMs: Math.max(root.historyWidestMs,
+    Sampling.interval(root.refreshInterval, root.samplingMultiplier)) * 2.5
   readonly property color cpuColor: Theme.resolveGaugeColor(root.config, root.widgetId, root.cpuValue, root.accentColor)
   readonly property color ramColor: Theme.resolveGaugeColor(root.config, root.widgetId, root.memValue, root.accentColor)
 
   // value === null records a gap (the reading was unavailable).
   function recordHistory(kind, timestamp, value) {
     if (!root.samplingActive || !root.showHistory) return
+    root.historyWidestMs = Math.max(root.historyWidestMs, Sampling.interval(root.refreshInterval, root.samplingMultiplier))
     var key = kind + "History"
     var history = root[key]
     if (value === null) history = History.append(history, timestamp, null, true)
@@ -205,6 +211,7 @@ BorderSurface {
     root.cpuHistory = []
     root.ramHistory = []
     root.cpuHistoryBreak = root.ramHistoryBreak = false
+    root.historyWidestMs = 0
   }
   onShowCpuChanged: {
     root.prevCpuStat = null

@@ -28,7 +28,8 @@ Item {
   readonly property real dotRadius: T.sparkline.dot
   // Room so the newest dot and its halo are never clipped by the item edge.
   readonly property real edgeInset: Math.ceil(root.dotRadius * 2)
-  readonly property real baselineInset: 3
+  // Same room as the top: the newest dot's halo must not be clipped when the value sits on the baseline.
+  readonly property real baselineInset: root.edgeInset
   readonly property real plotWidth: Math.max(0, root.width - root.edgeInset)
   readonly property real plotHeight: Math.max(0, root.height - root.edgeInset - root.baselineInset)
   readonly property var lines: History.segments(root.points, root.now, root.plotWidth,

@@ -98,6 +98,8 @@ BorderSurface {
   property real historyTime: 0
   property real historyRecordedAt: 0
   property bool historyBreak: false
+  // Widest sampling interval seen since the history was cleared (power saver slows it).
+  property real historyWidestMs: 0
   readonly property real samplingInterval: Sampling.interval(root.refreshInterval, root.samplingMultiplier)
   readonly property var historyRange: History.autoRange(root.history, root.historyTime, 10, 0.15)
   readonly property var historySummary: History.summary(root.history, root.historyTime)
@@ -109,6 +111,7 @@ BorderSurface {
   function recordHistory(timestamp) {
     if (!root.samplingActive || !root.showHistory) return
     var now = timestamp === undefined ? Date.now() : timestamp
+    root.historyWidestMs = Math.max(root.historyWidestMs, root.samplingInterval)
     if (!root.tempSampleReady) {
       root.history = History.append(root.history, now, null, true)
       root.historyTime = now
@@ -127,6 +130,7 @@ BorderSurface {
     root.history = []
     root.historyTime = root.historyRecordedAt = 0
     root.historyBreak = false
+    root.historyWidestMs = 0
   }
   property int fanRpm: -1
   property bool fanChecked: false
@@ -192,6 +196,7 @@ BorderSurface {
   }
 
   onSensorListChanged: {
+    root.historyBreak = true
     root.recomputeAggregates()
     root.refresh()
   }
@@ -223,7 +228,7 @@ BorderSurface {
     root.recordHistory()
   }
   onGpuDevicesChanged: root.updateGpuTemp()
-  onSelectedGpuIdChanged: root.updateGpuTemp()
+  onSelectedGpuIdChanged: { root.historyBreak = true; root.updateGpuTemp() }
 
   function setGpuTemp(tempC) { setNamedTemp("GPU", tempC) }
 
@@ -484,7 +489,7 @@ BorderSurface {
         now: root.historyTime
         minValue: root.historyRange.min
         maxValue: root.historyRange.max
-        maxGapMs: root.samplingInterval * 2.5
+        maxGapMs: Math.max(root.historyWidestMs, root.samplingInterval) * 2.5
         lineColor: root.tempColor
         textColor: root.textColor
         label: "Hottest sensor"
