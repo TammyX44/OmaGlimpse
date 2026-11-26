@@ -8,8 +8,10 @@ import "../lib/WidgetConfig.js" as Config
 import "../lib/WidgetTheme.js" as Theme
 import "../lib/GpuModel.js" as Gpu
 import "../lib/SamplingModel.js" as Sampling
+import "../lib/MetricHistory.js" as History
 import "../lib/WidgetSizing.js" as Sizing
 import "../lib/WidgetTokens.js" as T
+import "../components"
 
 // Temperature sensors card: flat list layout.
 // Large hottest temp + status on the left, vertical divider,
@@ -36,10 +38,17 @@ BorderSurface {
   readonly property int refreshInterval: Config.widgetRefreshInterval(root.config, root.widgetId)
   readonly property var sensorList: root.widgetCfg.sensors || ["cpu", "gpu"]
   readonly property bool showFan: root.widgetCfg.showFan !== false
+  readonly property bool showHistory: root.widgetCfg.showHistory !== false
   readonly property string temperatureUnit: root.widgetCfg.unit === "fahrenheit" ? "fahrenheit" : "celsius"
   readonly property string unitSymbol: root.temperatureUnit === "fahrenheit" ? "°F" : "°C"
   readonly property real requestedHeight: Sizing.requestedHeight(root.widgetCfg.cardHeight)
   readonly property real minimumCardHeight: 80
+  // The one-minute trend sits under the readings. Auto height grows to fit it;
+  // a manual height shows it only when the whole block fits, so shorter cards
+  // keep today's layout instead of squeezing the graph.
+  readonly property real historyBlockHeight: T.spacing.sm + T.sparkline.height + T.spacing.xxs + Math.ceil(captionFont.height)
+  readonly property bool historyVisible: root.showHistory
+    && (root.requestedHeight === 0 || root.requestedHeight >= root.naturalCardHeight)
   readonly property bool shortLayout: root.requestedHeight > 0 && root.requestedHeight < 100
   readonly property bool compactLayout: root.width <= 240 || root.shortLayout
   readonly property int contentSpacing: root.compactLayout ? T.spacing.sm : T.spacing.lg
@@ -56,7 +65,8 @@ BorderSurface {
   padding: root.contentPadding
 
   width: widgetCardWidth > 0 ? widgetCardWidth : 240
-  readonly property real naturalCardHeight: 110
+  readonly property real naturalCardHeight: 110 + (root.showHistory ? root.historyBlockHeight : 0)
+  FontMetrics { id: captionFont; font.family: Style.font.family; font.pixelSize: T.type.caption }
   height: Sizing.cardHeight(root.widgetCfg.cardHeight, root.naturalCardHeight, root.minimumCardHeight)
 
   // --- State ---
@@ -81,6 +91,42 @@ BorderSurface {
       tempSweep.to = value
       tempSweep.start()
     } else root.animatedHottestTemp = value
+  }
+  // Hottest-sensor readings in Celsius for the trend. Grows only when a
+  // sensor reading lands, at most once per sampling interval.
+  property var history: []
+  property real historyTime: 0
+  property real historyRecordedAt: 0
+  property bool historyBreak: false
+  readonly property real samplingInterval: Sampling.interval(root.refreshInterval, root.samplingMultiplier)
+  readonly property var historyRange: History.autoRange(root.history, root.historyTime, 10, 0.15)
+  readonly property var historySummary: History.summary(root.history, root.historyTime)
+  // No range while the newest reading is a gap: nothing current to describe.
+  readonly property bool historyLatestIsGap: root.history.length > 0 && root.history[root.history.length - 1].gap === true
+  readonly property string historyRangeText: root.historySummary.count > 0 && !root.historyLatestIsGap
+    ? root.formatTemp(root.historySummary.min) + "–" + root.formatTemp(root.historySummary.max) + " " + root.unitSymbol : ""
+
+  function recordHistory(timestamp) {
+    if (!root.samplingActive || !root.showHistory) return
+    var now = timestamp === undefined ? Date.now() : timestamp
+    if (!root.tempSampleReady) {
+      root.history = History.append(root.history, now, null, true)
+      root.historyTime = now
+      return
+    }
+    // Several sources (CPU file, GPU monitor) report in; keep one point per interval.
+    if (root.historyRecordedAt > 0 && now >= root.historyRecordedAt
+        && now - root.historyRecordedAt < root.samplingInterval * 0.8) return
+    root.history = root.historyBreak ? History.appendAfterBreak(root.history, now, root.hottestTemp)
+      : History.append(root.history, now, root.hottestTemp, false)
+    root.historyBreak = false
+    root.historyTime = now
+    root.historyRecordedAt = now
+  }
+  onShowHistoryChanged: {
+    root.history = []
+    root.historyTime = root.historyRecordedAt = 0
+    root.historyBreak = false
   }
   property int fanRpm: -1
   property bool fanChecked: false
@@ -152,7 +198,7 @@ BorderSurface {
   onGpuAvailableChanged: root.recomputeAggregates()
   onCpuAvailableChanged: root.recomputeAggregates()
 
-  function updateCpuTemp(raw) {
+  function updateCpuTemp(raw, timestamp) {
     if (!root.samplingActive) return
     var value = String(raw === null || raw === undefined ? "" : raw).trim()
     var n = Number(value)
@@ -160,10 +206,12 @@ BorderSurface {
       root.cpuAvailable = false
       root.cpuTempPath = ""
       root.recomputeAggregates()
+      root.recordHistory(timestamp)
       return
     }
     root.cpuAvailable = true
     setNamedTemp("CPU", n / 1000)
+    root.recordHistory(timestamp)
   }
 
   function updateGpuTemp() {
@@ -172,6 +220,7 @@ BorderSurface {
     root.gpuAvailable = !!(device && device.temp !== null)
     if (root.gpuAvailable) root.setGpuTemp(device.temp)
     else root.recomputeAggregates()
+    root.recordHistory()
   }
   onGpuDevicesChanged: root.updateGpuTemp()
   onSelectedGpuIdChanged: root.updateGpuTemp()
@@ -256,6 +305,8 @@ BorderSurface {
 
   Component.onCompleted: root.refresh()
   onSamplingActiveChanged: {
+    // A pause adds no points; the first reading after it starts a new line.
+    root.historyBreak = true
     if (root.samplingActive) {
       root.cpuChecked = false
       root.fanChecked = false
@@ -267,148 +318,200 @@ BorderSurface {
   }
 
   // Layout: large temp + status on left | divider | sensor rows on right
-  Row {
+  Column {
     id: content
     objectName: "widgetSizingContent"
     anchors.centerIn: parent
     width: root.width - 2 * root.contentPadding
-    spacing: root.contentSpacing
+    spacing: T.spacing.sm
 
-    // --- Left: hero temp + status ---
-    Column {
-      id: heroColumn
-      width: (content.width - 1 - 2 * content.spacing) * 0.44
-      spacing: T.spacing.xs
-      anchors.verticalCenter: parent.verticalCenter
+    Row {
+      id: sensorRow
+      width: parent.width
+      spacing: root.contentSpacing
 
-      Row {
-        width: parent.width
-        spacing: T.spacing.xxs
-        anchors.horizontalCenter: parent.horizontalCenter
+      // --- Left: hero temp + status ---
+      Column {
+        id: heroColumn
+        width: (sensorRow.width - 1 - 2 * sensorRow.spacing) * 0.44
+        spacing: T.spacing.xs
+        anchors.verticalCenter: parent.verticalCenter
 
-        Text {
-          id: heroValue
-          width: parent.width - (unitLabel.visible ? unitLabel.implicitWidth + parent.spacing : 0)
-          height: root.heroFontSize * 1.3
-          textFormat: Text.PlainText
-          text: root.hottestSensor ? root.formatTemp(root.animatedHottestTemp) : "—"
-          Accessible.role: Accessible.StaticText
-          Accessible.name: root.hottestSensor ? "Hottest temperature " + root.formatTemp(root.hottestTemp) + root.unitSymbol : "Temperature unavailable"
-          color: root.textColor
-          font.family: Style.font.family
-          font.pixelSize: root.heroFontSize
-          fontSizeMode: Text.Fit
-          minimumPixelSize: 20
-          horizontalAlignment: Text.AlignRight
-          font.weight: T.weight.semibold
+        Row {
+          width: parent.width
+          spacing: T.spacing.xxs
+          anchors.horizontalCenter: parent.horizontalCenter
+
+          Text {
+            id: heroValue
+            width: parent.width - (unitLabel.visible ? unitLabel.implicitWidth + parent.spacing : 0)
+            height: root.heroFontSize * 1.3
+            textFormat: Text.PlainText
+            text: root.hottestSensor ? root.formatTemp(root.animatedHottestTemp) : "—"
+            Accessible.role: Accessible.StaticText
+            Accessible.name: root.hottestSensor ? "Hottest temperature " + root.formatTemp(root.hottestTemp) + root.unitSymbol : "Temperature unavailable"
+            color: root.textColor
+            font.family: Style.font.family
+            font.pixelSize: root.heroFontSize
+            fontSizeMode: Text.Fit
+            minimumPixelSize: 20
+            horizontalAlignment: Text.AlignRight
+            font.weight: T.weight.semibold
+          }
+
+          Text {
+            id: unitLabel
+            visible: root.hottestSensor !== ""
+            textFormat: Text.PlainText
+            text: root.unitSymbol
+            color: Theme.resolveMutedColor(root.textColor)
+            font.family: Style.font.family
+            font.pixelSize: root.compactLayout ? T.type.unitCompact : T.type.unit
+            font.weight: T.weight.medium
+            anchors.top: heroValue.top
+            anchors.topMargin: root.compactLayout ? T.spacing.xs : 5
+          }
         }
 
         Text {
-          id: unitLabel
-          visible: root.hottestSensor !== ""
           textFormat: Text.PlainText
-          text: root.unitSymbol
-          color: Theme.resolveMutedColor(root.textColor)
+          text: root.hottestSensor ? root.tempStatus : "NO DATA"
+          color: root.tempColor
           font.family: Style.font.family
-          font.pixelSize: root.compactLayout ? T.type.unitCompact : T.type.unit
+          font.pixelSize: T.type.label
           font.weight: T.weight.medium
-          anchors.top: heroValue.top
-          anchors.topMargin: root.compactLayout ? T.spacing.xs : 5
+          font.letterSpacing: root.compactLayout ? T.tracking.tight : T.tracking.wide
+          anchors.horizontalCenter: parent.horizontalCenter
+          Behavior on color { ColorAnimation { duration: 300 } }
         }
       }
 
-      Text {
-        textFormat: Text.PlainText
-        text: root.hottestSensor ? root.tempStatus : "NO DATA"
-        color: root.tempColor
-        font.family: Style.font.family
-        font.pixelSize: T.type.label
-        font.weight: T.weight.medium
-        font.letterSpacing: root.compactLayout ? T.tracking.tight : T.tracking.wide
-        anchors.horizontalCenter: parent.horizontalCenter
-        Behavior on color { ColorAnimation { duration: 300 } }
+      // --- Vertical divider ---
+      Rectangle {
+        width: 1
+        height: root.shortLayout ? 54 : root.compactLayout ? 62 : 70
+        color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.14)
+        anchors.verticalCenter: parent.verticalCenter
+      }
+
+      // --- Right: sensor rows with color dots ---
+      Column {
+        width: sensorRow.width - heroColumn.width - 1 - 2 * sensorRow.spacing
+        spacing: root.shortLayout ? T.spacing.xs : T.spacing.sm
+        anchors.verticalCenter: parent.verticalCenter
+
+        // CPU row
+        Row {
+          width: parent.width
+          spacing: root.compactLayout ? T.spacing.xs : T.spacing.sm
+          visible: root.sensorList.indexOf("cpu") !== -1 && root.cpuAvailable
+          Rectangle {
+            width: 6; height: 6; radius: 3
+            color: Theme.resolveTempColor(root.getTemp("CPU"))
+            anchors.verticalCenter: parent.verticalCenter
+            Behavior on color { ColorAnimation { duration: 300 } }
+          }
+          Text {
+            width: parent.width - 6 - parent.spacing
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            text: "CPU  " + root.formatTemp(root.getTemp("CPU")) + root.unitSymbol
+            color: root.textColor
+            font.family: Style.font.family
+            font.pixelSize: root.detailFontSize
+            font.weight: T.weight.medium
+          }
+        }
+
+        // GPU row
+        Row {
+          width: parent.width
+          spacing: root.compactLayout ? T.spacing.xs : T.spacing.sm
+          visible: root.sensorList.indexOf("gpu") !== -1 && root.gpuAvailable
+          Rectangle {
+            width: 6; height: 6; radius: 3
+            color: Theme.resolveTempColor(root.getTemp("GPU"))
+            anchors.verticalCenter: parent.verticalCenter
+            Behavior on color { ColorAnimation { duration: 300 } }
+          }
+          Text {
+            width: parent.width - 6 - parent.spacing
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            text: "GPU  " + root.formatTemp(root.getTemp("GPU")) + root.unitSymbol
+            color: root.textColor
+            font.family: Style.font.family
+            font.pixelSize: root.detailFontSize
+            font.weight: T.weight.medium
+          }
+        }
+
+        // Fan row
+        Row {
+          width: parent.width
+          spacing: root.compactLayout ? T.spacing.xs : T.spacing.sm
+          visible: root.showFan && root.fanRpm >= 0
+          Rectangle {
+            width: 6; height: 6; radius: 3
+            color: Theme.resolveMutedColor(root.textColor)
+            anchors.verticalCenter: parent.verticalCenter
+          }
+          Text {
+            width: parent.width - 6 - parent.spacing
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            text: root.fanRpm >= 1000 ? "FAN  " + (root.fanRpm / 1000).toFixed(1) + "k" : "FAN  " + root.fanRpm
+            color: root.textColor
+            font.family: Style.font.family
+            font.pixelSize: root.detailFontSize
+            font.weight: T.weight.medium
+          }
+        }
       }
     }
 
-    // --- Vertical divider ---
-    Rectangle {
-      width: 1
-      height: root.shortLayout ? 54 : root.compactLayout ? 62 : 70
-      color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.14)
-      anchors.verticalCenter: parent.verticalCenter
-    }
-
-    // --- Right: sensor rows with color dots ---
+    // --- One-minute trend of the hottest sensor ---
     Column {
-      width: content.width - heroColumn.width - 1 - 2 * content.spacing
-      spacing: root.shortLayout ? T.spacing.xs : T.spacing.sm
-      anchors.verticalCenter: parent.verticalCenter
+      objectName: "temperatureHistory"
+      visible: root.historyVisible
+      width: parent.width
+      spacing: T.spacing.xxs
 
-      // CPU row
-      Row {
+      Sparkline {
+        objectName: "temperatureHistoryGraph"
         width: parent.width
-        spacing: root.compactLayout ? T.spacing.xs : T.spacing.sm
-        visible: root.sensorList.indexOf("cpu") !== -1 && root.cpuAvailable
-        Rectangle {
-          width: 6; height: 6; radius: 3
-          color: Theme.resolveTempColor(root.getTemp("CPU"))
-          anchors.verticalCenter: parent.verticalCenter
-          Behavior on color { ColorAnimation { duration: 300 } }
-        }
-        Text {
-          width: parent.width - 6 - parent.spacing
-          elide: Text.ElideRight
-          textFormat: Text.PlainText
-          text: "CPU  " + root.formatTemp(root.getTemp("CPU")) + root.unitSymbol
-          color: root.textColor
-          font.family: Style.font.family
-          font.pixelSize: root.detailFontSize
-          font.weight: T.weight.medium
-        }
+        points: root.history
+        now: root.historyTime
+        minValue: root.historyRange.min
+        maxValue: root.historyRange.max
+        maxGapMs: root.samplingInterval * 2.5
+        lineColor: root.tempColor
+        textColor: root.textColor
+        label: "Hottest sensor"
+        valueText: root.hottestSensor ? root.formatTemp(root.hottestTemp) + " " + root.unitSymbol : ""
       }
 
-      // GPU row
-      Row {
+      Item {
         width: parent.width
-        spacing: root.compactLayout ? T.spacing.xs : T.spacing.sm
-        visible: root.sensorList.indexOf("gpu") !== -1 && root.gpuAvailable
-        Rectangle {
-          width: 6; height: 6; radius: 3
-          color: Theme.resolveTempColor(root.getTemp("GPU"))
-          anchors.verticalCenter: parent.verticalCenter
-          Behavior on color { ColorAnimation { duration: 300 } }
-        }
-        Text {
-          width: parent.width - 6 - parent.spacing
-          elide: Text.ElideRight
-          textFormat: Text.PlainText
-          text: "GPU  " + root.formatTemp(root.getTemp("GPU")) + root.unitSymbol
-          color: root.textColor
-          font.family: Style.font.family
-          font.pixelSize: root.detailFontSize
-          font.weight: T.weight.medium
-        }
-      }
+        height: Math.ceil(captionFont.height)
 
-      // Fan row
-      Row {
-        width: parent.width
-        spacing: root.compactLayout ? T.spacing.xs : T.spacing.sm
-        visible: root.showFan && root.fanRpm >= 0
-        Rectangle {
-          width: 6; height: 6; radius: 3
+        Text {
+          objectName: "temperatureHistorySpan"
+          anchors.left: parent.left
+          textFormat: Text.PlainText
+          text: "last " + Math.round(History.windowMs / 1000) + " s"
           color: Theme.resolveMutedColor(root.textColor)
-          anchors.verticalCenter: parent.verticalCenter
+          font.family: Style.font.family
+          font.pixelSize: T.type.caption
         }
         Text {
-          width: parent.width - 6 - parent.spacing
-          elide: Text.ElideRight
+          objectName: "temperatureHistoryRange"
+          anchors.right: parent.right
           textFormat: Text.PlainText
-          text: root.fanRpm >= 1000 ? "FAN  " + (root.fanRpm / 1000).toFixed(1) + "k" : "FAN  " + root.fanRpm
-          color: root.textColor
+          text: root.historyRangeText
+          color: Theme.resolveMutedColor(root.textColor)
           font.family: Style.font.family
-          font.pixelSize: root.detailFontSize
-          font.weight: T.weight.medium
+          font.pixelSize: T.type.caption
         }
       }
     }

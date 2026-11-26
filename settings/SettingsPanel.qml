@@ -1601,6 +1601,11 @@ PanelWindow {
                     checked: widgetSection.wcfg.showGpu !== false
                     onToggled: panel.widgetConfigChanged(widgetSection.wid, "showGpu", value)
                   }
+                  CompactToggle {
+                    label: "Show CPU and RAM trend"
+                    checked: widgetSection.wcfg.showHistory !== false
+                    onToggled: panel.widgetConfigChanged(widgetSection.wid, "showHistory", value)
+                  }
 
                   Row {
                     width: parent.width
@@ -1963,6 +1968,11 @@ PanelWindow {
                     onToggled: {
                       panel.widgetConfigChanged(widgetSection.wid, "showFan", value)
                     }
+                  }
+                  CompactToggle {
+                    label: "Show temperature trend"
+                    checked: widgetSection.wcfg.showHistory !== false
+                    onToggled: panel.widgetConfigChanged(widgetSection.wid, "showHistory", value)
                   }
                 }
               }
