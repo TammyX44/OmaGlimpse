@@ -32,13 +32,13 @@
 
 | Card | Shows | Options in settings |
 | --- | --- | --- |
-| **System Monitor** | CPU and memory gauges, plus one GPU gauge that switches between detected GPUs. | Show or hide each gauge, choose the GPU, name each detected GPU, gauge size, update interval. |
+| **System Monitor** | CPU and memory gauges, each with a one-minute trend line underneath, plus one GPU gauge that switches between detected GPUs. | Show or hide each gauge, trend lines on or off, choose the GPU, name each detected GPU, gauge size, update interval. |
 | **Battery & Power** | Charge and battery energy flow (UPower), plus power-profile buttons when the system supports them. | Show power (W), show power profiles, gauge size. |
 | **Media Player** | Track details, album art, timeline and playback controls for an MPRIS player. | Show album art, show playback controls. |
 | **Top Processes** | Processes ranked by recent CPU or memory use. | Process count, sort by CPU or memory, update interval. |
 | **Network Speed** | Live download and upload rates and a short traffic history. Off by default. | Interface (automatic or chosen), gauge scale (automatic or fixed MB/s), history graph on or off. |
 | **Disk Usage** | Usage of mounted filesystems; pseudo-filesystems are filtered out. Off by default. | Update interval. |
-| **Temperature** | CPU and GPU sensors and fan speed where available. Off by default. | CPU, GPU and fan toggles, Celsius or Fahrenheit. |
+| **Temperature** | CPU and GPU sensors and fan speed where available, with a one-minute trend of the hottest sensor. Off by default. | CPU, GPU and fan toggles, trend line on or off, Celsius or Fahrenheit. |
 
 Every card can also be moved, resized, given an opacity and, optionally, set to **click-through** so it ignores mouse input.
 
