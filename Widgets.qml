@@ -7,6 +7,7 @@ import qs.Ui
 import "lib/WidgetConfig.js" as Config
 import "lib/WidgetTheme.js" as Theme
 import "lib/WidgetLayout.js" as Layout
+import "lib/WidgetResize.js" as Resize
 import "lib/LayoutProfiles.js" as Profiles
 import "widgets"
 import "components"
@@ -66,6 +67,11 @@ PanelWindow {
   property real lastHistoryAt: 0
   property real guideX: -1
   property real guideY: -1
+  // Resize in progress: the card is previewed through a private copy of the
+  // config, so nothing is written or saved until the pointer is released.
+  property string resizingId: ""
+  property var resizePreviewConfig: null
+  property var resizeMatches: []
 
   function beginMonitorSwitch() {
     if (!root.configLoaded || !root.currentLayoutKey) return
@@ -373,6 +379,21 @@ PanelWindow {
     color: root.resolvedAccent; z: 101
     visible: root.editMode && root.dragInProgress && root.guideY >= 0
   }
+  // Outline the card whose size a resize has snapped to.
+  Repeater {
+    model: root.resizeMatches
+    Rectangle {
+      required property var modelData
+      x: modelData.x - 3; y: modelData.y - 3
+      width: modelData.width + 6; height: modelData.height + 6
+      radius: root.cardRadius + 3
+      color: "transparent"
+      border.width: 2
+      border.color: root.resolvedAccent
+      opacity: 0.55
+      z: 101
+    }
+  }
 
   // Input mask: union of Regions, one per possible widget card.
   // Each Region uses `item:` to read a card's geometry directly.
@@ -606,6 +627,38 @@ PanelWindow {
     c.widgets = shallowClone(c.widgets)
     c.widgets[widgetId] = shallowClone(c.widgets[widgetId])
     c.widgets[widgetId][key] = value
+    root.config = c
+    root.updateLayoutIds()
+    root.widgetConfigRefresh()
+    root.saveConfig()
+  }
+
+  // Private config for the card being resized: the real config with only the
+  // dragged axes replaced. Widgets read their size from it as they would from
+  // the saved config, so cards reflow live without touching disk.
+  function resizePreviewFor(widgetId, width, height) {
+    var entry = root.config.widgets && root.config.widgets[widgetId]
+    if (!entry) return root.config
+    var c = shallowClone(root.config)
+    c.widgets = shallowClone(c.widgets)
+    c.widgets[widgetId] = shallowClone(entry)
+    if (width !== undefined) c.widgets[widgetId].cardWidth = width
+    if (height !== undefined) c.widgets[widgetId].cardHeight = height
+    root.resizePreviewConfig = c
+    return c
+  }
+
+  // Commit a whole resize (position and sizes) as one undo step and one save.
+  function commitCardGeometry(widgetId, values) {
+    var entry = root.config.widgets && root.config.widgets[widgetId]
+    var changed = entry && !root.layoutSwitchPending ? Object.keys(values).filter(function(key) {
+      return entry[key] !== values[key] }) : []
+    if (!changed.length) { root.widgetConfigRefresh(); return }
+    root.recordLayoutChange("")
+    var c = shallowClone(root.config)
+    c.widgets = shallowClone(c.widgets)
+    c.widgets[widgetId] = shallowClone(entry)
+    changed.forEach(function(key) { c.widgets[widgetId][key] = values[key] })
     root.config = c
     root.updateLayoutIds()
     root.widgetConfigRefresh()
@@ -1183,7 +1236,7 @@ PanelWindow {
   function applyWidgetProps(item, widgetId) {
     if (!item) return
     item.widgetId = widgetId
-    item.config = root.config
+    item.config = root.resizingId === widgetId && root.resizePreviewConfig ? root.resizePreviewConfig : root.config
     item.cardColor = root.resolvedCardBg
     item.borderColor = root.resolvedBorder
     item.textColor = root.resolvedText
@@ -1340,7 +1393,7 @@ PanelWindow {
         border.width: 2
         z: 2
         visible: root.editMode
-        opacity: dragHandler.active ? 0.9 : 0.5
+        opacity: dragHandler.active || card.resizing ? 0.9 : 0.5
         Behavior on opacity { NumberAnimation { duration: 200 } }
       }
 
@@ -1348,6 +1401,144 @@ PanelWindow {
         id: cardLoader
         source: root.widgetSourceUrl(card.widgetId)
         onLoaded: root.applyWidgetProps(item, card.widgetId)
+      }
+
+      // --- Resize ---
+      // Pointer travel arrives from the handles as a delta. Each step is turned
+      // into a rectangle by WidgetResize and previewed in memory; the release
+      // commits it once (see finishResize).
+      property var resizeSession: null
+      readonly property bool resizing: card.resizeSession !== null
+      property string resizeBadge: ""
+      property string resizeHint: ""
+      property string resizeLimit: ""
+      property bool resizeLimitW: false
+      property bool resizeLimitH: false
+
+      // Auto cards become manual the first time they are moved or resized.
+      function convertToManual() {
+        if (card.isManual) return null
+        card.isManual = true
+        // Reparent to root's content item for free positioning
+        var p = root.contentItem
+        var localPos = card.mapToItem(p, 0, 0)
+        card.parent = p
+        card.x = localPos.x
+        card.y = localPos.y
+        return localPos
+      }
+
+      function beginResize() {
+        if (root.layoutSwitchPending || root.dragInProgress || !card.contentReady) return
+        var metric = root.cardMetrics[card.widgetId]
+        var minHeight = Math.min(1000, Math.max(80, Math.ceil(Number(metric && metric.minimumHeight) || 80)))
+        var start = { x: card.x, y: card.y, width: card.width, height: card.height }
+        var converted = card.convertToManual()
+        if (converted) { start.x = converted.x; start.y = converted.y }
+        card.z = 100
+        root.dragInProgress = true
+        root.resizingId = card.widgetId
+        card.resizeSession = { start: start, converted: converted !== null, last: null, lastKey: "", matchKey: "",
+          neighbours: root.getAllCardRects(card.widgetId),
+          limits: { minWidth: 200, maxWidth: 500, minHeight: minHeight, maxHeight: 1000,
+            bounds: { left: 0, top: root.barOffset, right: root.width, bottom: root.height - root.dockOffset } } }
+      }
+
+      function updateResize(handle, dx, dy, snapOff) {
+        var s = card.resizeSession
+        if (!s || !card.widgetItem) return
+        var editor = root.config.editor || {}
+        var r = Resize.resize(s.start, handle, { x: dx, y: dy }, s.limits, s.neighbours,
+          { snap: !snapOff, snapNeighbours: !snapOff && editor.snapToCards !== false,
+            step: 10, snapDistance: 8, gap: root.cardSpacing })
+        var key = [r.x, r.y, r.width, r.height, snapOff].join()
+        if (key === s.lastKey) return
+        s.lastKey = key
+        s.last = r
+        card.x = r.x
+        card.y = r.y
+        card.widgetItem.config = root.resizePreviewFor(card.widgetId,
+          r.touchedWidth ? r.width : undefined, r.touchedHeight ? r.height : undefined)
+
+        card.resizeBadge = Math.round(card.width) + " \u00d7 " + Math.round(card.height)
+        card.resizeLimit = Resize.limitLabel(r)
+        card.resizeLimitW = r.touchedWidth && (r.atMinWidth || r.atMaxWidth || r.blockedWidth)
+        card.resizeLimitH = r.touchedHeight && (r.atMinHeight || r.atMaxHeight || r.blockedHeight)
+        var hints = []
+        var matched = []
+        if (r.snappedWidthTo) { hints.push(Config.widgetDisplayName(r.snappedWidthTo) + " width"); matched.push(r.snappedWidthTo) }
+        if (r.snappedHeightTo) { hints.push(Config.widgetDisplayName(r.snappedHeightTo) + " height"); matched.push(r.snappedHeightTo) }
+        card.resizeHint = snapOff ? "Snapping off" : (hints.length ? "Matches " + hints.join(" and ") : "")
+        var matchKey = matched.join()
+        if (matchKey !== s.matchKey) {
+          s.matchKey = matchKey
+          root.resizeMatches = s.neighbours.filter(function(o) { return matched.indexOf(o.widgetId) !== -1 })
+        }
+      }
+
+      // One gesture, one undo step, one save. The commit is deferred so the
+      // card is not torn down inside its own pointer handler (as drag does).
+      function finishResize(canceled) {
+        var s = card.resizeSession
+        if (!s) return
+        card.resizeSession = null
+        card.resizeBadge = ""; card.resizeHint = ""; card.resizeLimit = ""
+        card.resizeLimitW = false; card.resizeLimitH = false
+        var last = canceled ? null : s.last
+        var endRect = last || { x: Math.round(s.start.x), y: Math.round(s.start.y) }
+        var values = {}
+        if (s.converted || endRect.x !== Math.round(s.start.x) || endRect.y !== Math.round(s.start.y)) {
+          values.x = endRect.x
+          values.y = endRect.y
+        }
+        if (last && last.touchedWidth && last.width !== Math.round(s.start.width)) values.cardWidth = last.width
+        if (last && last.touchedHeight && last.height !== Math.round(s.start.height)) values.cardHeight = last.height
+        card.x = endRect.x
+        card.y = endRect.y
+        card.z = 0
+        var id = card.widgetId
+        Qt.callLater(function() {
+          root.resizingId = ""
+          root.resizePreviewConfig = null
+          root.resizeMatches = []
+          root.commitCardGeometry(id, values)
+          root.dragInProgress = false
+          relayoutTimer.restart()
+        })
+      }
+
+      // Double-click an edge to return that axis to Auto, a corner for both.
+      function resetSize(handle) {
+        if (root.layoutSwitchPending || root.dragInProgress) return
+        var values = {}
+        if (handle.indexOf("e") !== -1 || handle.indexOf("w") !== -1) values.cardWidth = 0
+        if (handle.indexOf("n") !== -1 || handle.indexOf("s") !== -1) values.cardHeight = 0
+        root.commitCardGeometry(card.widgetId, values)
+        relayoutTimer.restart()
+      }
+
+      Loader {
+        id: handlesLoader
+        anchors.fill: parent
+        z: 3
+        active: root.editMode && !card.clickThrough
+        sourceComponent: ResizeHandles {
+          accentColor: root.resolvedAccent
+          limitColor: Color.urgent
+          textColor: Color.popups.text
+          badgeColor: Color.popups.background
+          cardRadius: root.cardRadius
+          interactive: !root.layoutSwitchPending && card.contentReady
+          badgeText: card.resizeBadge
+          hintText: card.resizeHint
+          limitText: card.resizeLimit
+          limitWidth: card.resizeLimitW
+          limitHeight: card.resizeLimitH
+          onResizeStarted: function(handle) { card.beginResize() }
+          onResizeMoved: function(handle, dx, dy, snapOff) { card.updateResize(handle, dx, dy, snapOff) }
+          onResizeFinished: function(handle, canceled) { card.finishResize(canceled) }
+          onResetRequested: function(handle) { card.resetSize(handle) }
+        }
       }
 
       Connections {
@@ -1364,6 +1555,10 @@ PanelWindow {
         target: root
         function onEditModeChanged() {
           if (card.widgetId === "systemMonitor" && cardLoader.item) cardLoader.item.editMode = root.editMode
+          if (!root.editMode && card.resizing) card.finishResize(true)
+        }
+        function onLayoutSwitchPendingChanged() {
+          if (root.layoutSwitchPending && card.resizing) card.finishResize(true)
         }
         function onWidgetConfigRefresh() {
           root.applyWidgetProps(cardLoader.item, card.widgetId)
@@ -1400,7 +1595,7 @@ PanelWindow {
         // cursorShape must be conditional — Qt's default SizeAllCursor
         // can leak even when the handler is disabled on some versions.
         cursorShape: root.editMode ? Qt.SizeAllCursor : Qt.ArrowCursor
-        enabled: root.editMode && !card.clickThrough && !root.layoutSwitchPending
+        enabled: root.editMode && !card.clickThrough && !root.layoutSwitchPending && !card.resizing
 
         onActiveChanged: {
           if (active) {
@@ -1410,15 +1605,9 @@ PanelWindow {
             card.dragStartY = card.y
             if (!card.isManual) {
               // Convert from auto to manual
-              card.isManual = true
-              // Reparent to root's content item for free positioning
-              var p = root.contentItem
-              var localPos = card.mapToItem(p, 0, 0)
-              card.parent = p
+              var localPos = card.convertToManual()
               card.dragStartX = localPos.x
               card.dragStartY = localPos.y
-              card.x = localPos.x
-              card.y = localPos.y
             }
           }
           if (!active && card.isManual) {

@@ -130,6 +130,8 @@ Save a named arrangement such as Work or Gaming and load it later. Replacing or 
 
 Each card's expanded settings have independent **Card Width** and **Card Height** sliders, each with an **Auto** reset. Height defaults to Auto, so existing layouts are unchanged.
 
+In edit mode you can also drag a card's edges and corners to resize it. A badge shows the size as you drag, sizes snap to a 10 px step and to nearby cards' widths and heights, and growth stops at the screen edge, at the card's limits and at neighbouring cards. Hold **Alt** to turn snapping off, and double-click an edge or corner to return that side to Auto. Each resize is one undo step.
+
 Shorter cards use compact layouts: artwork and gauges stay proportional, media controls reflow, battery details sit beside the gauge, and network rates switch to a numeric view while the optional history graph stays visible. Process and disk lists scroll beneath fixed headings instead of growing the card. Only a small readability minimum is enforced (80 to 110 px for the default cards, depending on content), and text and controls are never stretched. Height changes are part of Undo, named layouts and monitor layouts. Older saved layouts restore Auto height.
 
 </details>

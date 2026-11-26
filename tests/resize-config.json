@@ -1,0 +1,1 @@
+{"widgets":{"systemMonitor":{"enabled":false},"battery":{"enabled":true,"x":300,"y":200},"media":{"enabled":false},"topProcesses":{"enabled":true},"networkSpeed":{"enabled":false},"diskUsage":{"enabled":true,"x":700,"y":200},"temperature":{"enabled":false}}}
