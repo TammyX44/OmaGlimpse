@@ -11,12 +11,15 @@ Item {
   id: root
   property var config: ({})
   property bool samplingEnabled: true
+  // False while a workspace rule keeps that card off screen: it then asks for no readings.
+  property bool systemShown: true
+  property bool temperatureShown: true
   property real samplingMultiplier: 1
   property var discoveryCommand: ["sh", decodeURIComponent(Qt.resolvedUrl("../scripts/gpu-discover.sh").toString().replace(/^file:\/\//, ""))]
   readonly property var systemCfg: Config.widgetConfig(root.config, "systemMonitor") || {}
   readonly property var temperatureCfg: Config.widgetConfig(root.config, "temperature") || {}
-  readonly property bool systemEnabled: systemCfg.enabled === true && systemCfg.showGpu !== false
-  readonly property bool temperatureEnabled: temperatureCfg.enabled === true
+  readonly property bool systemEnabled: systemCfg.enabled === true && root.systemShown && systemCfg.showGpu !== false
+  readonly property bool temperatureEnabled: temperatureCfg.enabled === true && root.temperatureShown
     && (!Array.isArray(temperatureCfg.sensors) || temperatureCfg.sensors.indexOf("gpu") !== -1)
   readonly property bool pollingEnabled: root.samplingEnabled && (root.systemEnabled || root.temperatureEnabled)
   readonly property int refreshInterval: Sampling.interval(Math.min(
