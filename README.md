@@ -130,9 +130,15 @@ Save a named arrangement such as Work or Gaming and load it later. Replacing or 
 
 Each card's expanded settings have independent **Card Width** and **Card Height** sliders, each with an **Auto** reset. Height defaults to Auto, so existing layouts are unchanged.
 
-In edit mode you can also drag a card's edges and corners to resize it. A badge shows the size as you drag, sizes snap to a 10 px step and to nearby cards' widths and heights, and growth stops at the screen edge, at the card's limits and at neighbouring cards. Hold **Alt** to turn snapping off, and double-click an edge or corner to return that side to Auto. Each resize is one undo step.
+In edit mode you can also drag a card's edges and corners to resize it, to any size you like. The smallest a card can be is 120 px wide and 56 px tall (some cards need a little more height to stay readable), and the largest is the usable screen area, so it works on any monitor size or aspect ratio. Dragging is never blocked: a card can grow over its neighbours, and the card you resized is brought to the front. A badge shows the size as you drag. Sizes snap to a 10 px step and to nearby cards' widths and heights as a soft assist; hold **Alt** to turn snapping off for exact sizes. Double-click an edge or corner to return that side to Auto. Each resize is one undo step. Saved sizes are kept as they are (a value outside 120 px to 8192 px is treated as corrupt and brought back into range).
 
-Shorter cards use compact layouts: artwork and gauges stay proportional, media controls reflow, battery details sit beside the gauge, and network rates switch to a numeric view while the optional history graph stays visible. Process and disk lists scroll beneath fixed headings instead of growing the card. Only a small readability minimum is enforced (80 to 110 px for the default cards, depending on content), and text and controls are never stretched. System Monitor, Battery and Network Speed rings do grow into a card made larger than its Auto size, up to twice the Gauge Diameter setting (240 px at most), so a layout that already saved a wider Card Width now shows bigger rings and a taller Auto height. Height changes are part of Undo, named layouts and monitor layouts. Older saved layouts restore Auto height.
+Every card reflows to the size you give it, so none of them clips or overlaps at any size:
+
+- **Small and narrow:** gauges stack in a column (System Monitor, Network Speed) and use the card's height, Temperature puts its sensor list under the reading, the process and disk lists drop their secondary column, and Battery shortens its profile buttons. Labels shrink to a compact form or elide with "…" instead of overflowing.
+- **Short and wide:** gauges spread out across the width, media controls move beside the artwork, battery details sit beside the gauge, and network rates switch to a numeric view while the optional history graph stays visible. Process and disk lists scroll beneath fixed headings.
+- **Large:** gauges and graphs grow with the card up to twice the Gauge Diameter setting (400 px at most). Once both Card Width and Card Height are set and larger than 480 x 300 px, the whole card is laid out at that size and magnified, so a big card shows proportionally larger text, rings and controls rather than a small layout lost in the middle. Auto sizes, and cards with only one size set, are unchanged.
+
+Height changes are part of Undo, named layouts and monitor layouts. Older saved layouts restore Auto height.
 
 </details>
 

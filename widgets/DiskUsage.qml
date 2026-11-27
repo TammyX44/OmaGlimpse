@@ -32,6 +32,7 @@ BorderSurface {
   readonly property var mountFilter: Array.isArray(root.widgetCfg.mounts)
     ? root.widgetCfg.mounts : []
   readonly property real widgetCardWidth: Number(root.widgetCfg.cardWidth) || 0
+  readonly property real sideMargin: root.width < 220 ? T.padding.compact + 4 : T.padding.card
   readonly property var diskCommand: {
     var args = ["timeout", "--kill-after=1s", "5s", "env", "LC_ALL=C", "df", "-h", "--output=target,size,used,avail,pcent,source"]
     if (root.mountFilter.length > 0) args.push("--")
@@ -175,13 +176,15 @@ BorderSurface {
     anchors.left: parent.left
     anchors.right: parent.right
     anchors.verticalCenter: parent.verticalCenter
-    anchors.leftMargin: T.padding.card
-    anchors.rightMargin: T.padding.card
+    anchors.leftMargin: root.sideMargin
+    anchors.rightMargin: root.sideMargin
     height: Math.min(heading.implicitHeight + listViewport.anchors.topMargin + listContent.implicitHeight,
       Math.max(0, root.height - 2 * root.padding))
 
     Text {
       id: heading
+      width: parent.width
+      elide: Text.ElideRight
       textFormat: Text.PlainText
       text: "DISK USAGE"
       color: root.textColor
@@ -296,6 +299,7 @@ BorderSurface {
               spacing: 0
 
               Text {
+                // Takes what the usage figure leaves, never less than a third.
                 textFormat: Text.PlainText
                 text: diskRow.modelData.mount
                 color: root.textColor
@@ -303,17 +307,19 @@ BorderSurface {
                 font.pixelSize: T.type.body
                 font.weight: T.weight.semibold
                 elide: Text.ElideRight
-                width: parent.width * 0.5
+                width: Math.max(parent.width / 3, parent.width - usedText.implicitWidth - T.spacing.sm)
               }
 
               Text {
+                id: usedText
                 textFormat: Text.PlainText
                 text: diskRow.modelData.used + " / " + diskRow.modelData.size
                 color: Theme.resolveMutedColor(root.textColor)
                 font.family: Style.font.family
                 font.pixelSize: T.type.caption
                 horizontalAlignment: Text.AlignRight
-                width: parent.width * 0.5
+                elide: Text.ElideLeft
+                width: parent.width - x
               }
             }
 
@@ -341,6 +347,8 @@ BorderSurface {
             }
 
             Text {
+              width: parent.width
+              elide: Text.ElideRight
               textFormat: Text.PlainText
               text: diskRow.modelData.percent + "% used · " + diskRow.modelData.avail + " free"
               color: Theme.resolveDimColor(root.textColor)

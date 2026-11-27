@@ -129,10 +129,11 @@ BorderSurface {
     return root.normalizeProfileName(candidate) === root.normalizeProfileName(active)
   }
 
-  function profileLabel(profile) {
+  // `short` is for pills too narrow to hold the full word.
+  function profileLabel(profile, short) {
     var normalized = root.normalizeProfileName(profile)
-    if (normalized === "power-saver") return "Saver"
-    if (normalized === "balanced") return "Balanced"
+    if (normalized === "power-saver") return short ? "Save" : "Saver"
+    if (normalized === "balanced") return short ? "Bal" : "Balanced"
     if (normalized === "performance") return "Perf"
 
     var name = String(profile || "")
@@ -446,7 +447,7 @@ BorderSurface {
             anchors.fill: parent
             anchors.margins: 2
             textFormat: Text.PlainText
-            text: root.profileLabel(modelData)
+            text: root.profileLabel(modelData, parent.width < 64)
             color: parent.isActive2() ? root.accentColor : Theme.resolveMutedColor(root.textColor)
             font.family: Style.font.family
             font.pixelSize: T.type.label

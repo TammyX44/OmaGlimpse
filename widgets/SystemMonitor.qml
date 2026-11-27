@@ -47,16 +47,17 @@ BorderSurface {
   // height breakpoint made a taller card suddenly halve its ring diameter.
   readonly property real fullLayoutHeight: root.baseGaugeDiameter + 40
     + (root.showGpu ? 78 : 40 + (root.historyEligible ? root.historyBlockHeight : 0))
-  readonly property bool compactLayout: root.requestedHeight > 0 && root.requestedHeight < root.fullLayoutHeight
-  readonly property int contentPadding: root.compactLayout ? T.padding.compact : T.padding.card
-  readonly property int gaugeSpacing: root.compactLayout ? T.spacing.sm : T.spacing.lg
+  readonly property bool compactLayout: root.stacked ? root.stackCompact : root.rowCompact
+  readonly property int contentPadding: root.compactLayout || root.stacked ? T.padding.compact : T.padding.card
+  readonly property int gaugeSpacing: root.compactLayout || root.stacked ? T.spacing.sm : T.spacing.lg
   // Compact layouts hide the graphs, so the minimum is unchanged.
-  readonly property real minimumCardHeight: root.showGpu ? 110 : 80
+  readonly property real minimumCardHeight: root.stacked ? root.stackGrid.minHeight + 2 * T.padding.compact
+    : root.showGpu ? 110 : 80
   // One-minute CPU and RAM trends sit under their rings. They are drawn only
   // when the rings are big enough to carry them and the card is not compact.
   readonly property bool historyEligible: root.showHistory && (root.showCpu || root.showRam)
     && root.baseGaugeDiameter >= T.sparkline.minRingDiameter
-  readonly property bool historyVisible: root.historyEligible && !root.compactLayout
+  readonly property bool historyVisible: root.historyEligible && !root.compactLayout && !root.stacked
   readonly property real historyBlockHeight: T.spacing.sm + T.sparkline.height
   readonly property real ringStackHeight: 8 + gaugeFont.height + T.spacing.xs + gaugeFont.height
   // Rendered label rows round up to whole pixels; the graph reserves for that.
@@ -76,11 +77,33 @@ BorderSurface {
   readonly property real grownGaugeDiameter: root.widgetCardWidth <= 0 ? root.widgetGaugeDiameter
     : Sizing.ringDiameter(root.widgetGaugeDiameter, root.ringWidthRoom,
       (root.autoCardWidth - 40 - (root.visibleGaugeCount - 1) * 16) / Math.max(1, root.visibleGaugeCount), 40)
-  readonly property real effectiveGaugeDiameter: root.requestedHeight > 0
-    ? Math.max(40, Math.min(root.compactLayout ? root.baseGaugeDiameter : root.grownGaugeDiameter,
-      root.requestedHeight - 2 * root.contentPadding - (root.showGpu ? (root.compactLayout ? 52 : 78)
-        : 40 + (root.historyVisible ? root.historyBlockHeight : 0))))
+  // The side-by-side layout: what a manual card has always done.
+  readonly property bool rowCompact: root.requestedHeight > 0 && root.requestedHeight < root.fullLayoutHeight
+  readonly property int rowPadding: root.rowCompact ? T.padding.compact : T.padding.card
+  readonly property bool rowHistory: root.historyEligible && !root.rowCompact
+  readonly property real rowDiameter: root.requestedHeight > 0
+    ? Math.max(40, Math.min(root.rowCompact ? root.baseGaugeDiameter : root.grownGaugeDiameter,
+      root.requestedHeight - 2 * root.rowPadding - (root.showGpu ? (root.rowCompact ? 52 : 78)
+        : 40 + (root.rowHistory ? root.historyBlockHeight : 0))))
     : root.grownGaugeDiameter
+  // Rings at their smallest need this much width to sit in one row.
+  readonly property bool rowFits: root.widgetCardWidth <= 0
+    || root.visibleGaugeCount * 40 + (root.visibleGaugeCount - 1) * T.spacing.sm + 2 * T.padding.compact <= root.widgetCardWidth
+  // Labels shrink (compact) only when the full ones would not fit at all.
+  readonly property var stackFull: Sizing.ringGrid(root.visibleGaugeCount,
+    root.widgetCardWidth - 2 * T.padding.compact, root.requestedHeight - 2 * T.padding.compact,
+    T.spacing.sm, root.showGpu ? 78 : 38, 40, Sizing.ringCap(root.widgetGaugeDiameter))
+  readonly property var stackShort: Sizing.ringGrid(root.visibleGaugeCount,
+    root.widgetCardWidth - 2 * T.padding.compact, root.requestedHeight - 2 * T.padding.compact,
+    T.spacing.sm, root.showGpu ? 52 : 22, 40, Sizing.ringCap(root.widgetGaugeDiameter))
+  readonly property bool stackCompact: !root.stackFull.fits
+  readonly property var stackGrid: root.stackCompact ? root.stackShort : root.stackFull
+  // Rings stack in as few columns as give the largest ring when the row cannot
+  // hold them at all, or when stacking clearly gives them more room.
+  readonly property bool stacked: root.widgetCardWidth > 0 && root.requestedHeight > 0
+    && root.visibleGaugeCount > 1 && (!root.rowFits
+      || (root.ringWidthRoom < 64 && root.stackFull.fits && root.stackFull.diameter >= root.rowDiameter + 16))
+  readonly property real effectiveGaugeDiameter: root.stacked ? root.stackGrid.diameter : root.rowDiameter
 
   color: root.cardColor
   borderSpec: Border.surfaceSpec("widget", "border", root.borderColor, 1)
@@ -262,11 +285,19 @@ BorderSurface {
   readonly property real ringStackHeightActual: Math.max(root.showCpu ? cpuGauge.height : 0, root.showRam ? ramGauge.height : 0)
   readonly property real ringBlockHeight: root.historyVisible ? root.historyY + T.sparkline.height : root.ringStackHeightActual
 
-  Row {
+  // A wide card whose rings are limited by its height spreads them across the
+  // width instead of bunching them in the middle.
+  readonly property real ringSpread: root.widgetCardWidth > 0 && !root.stacked && root.visibleGaugeCount > 1
+    ? Math.max(0, Math.min(120, (root.widgetCardWidth - 2 * root.contentPadding - root.visibleGaugeCount * root.effectiveGaugeDiameter
+      - (root.visibleGaugeCount - 1) * root.gaugeSpacing) / (root.visibleGaugeCount + 1) - root.gaugeSpacing)) : 0
+
+  Grid {
     id: gaugeRow
     objectName: "widgetSizingContent"
     anchors.centerIn: parent
-    spacing: root.gaugeSpacing
+    columns: root.stacked ? root.stackGrid.cols : Math.max(1, root.visibleGaugeCount)
+    columnSpacing: root.gaugeSpacing + root.ringSpread
+    rowSpacing: root.gaugeSpacing
 
     Item {
       id: cpuBlock

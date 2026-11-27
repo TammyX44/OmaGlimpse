@@ -37,6 +37,12 @@ BorderSurface {
     Math.floor(Number(root.widgetCfg.processCount) || 5)))
   readonly property string sortBy: root.widgetCfg.sortBy === "mem" ? "mem" : "cpu"
   readonly property real widgetCardWidth: Number(root.widgetCfg.cardWidth) || 0
+  // Narrow cards keep a slimmer margin and drop the secondary column so the
+  // process names keep their room.
+  readonly property real sideMargin: root.width < 220 ? T.padding.compact + 4 : T.padding.card
+  readonly property bool showSecondary: root.width >= 220
+  readonly property real nameFraction: root.showSecondary ? 0.5 : 0.62
+  readonly property real valueFraction: root.showSecondary ? 0.25 : 0.38
 
   color: root.cardColor
   borderSpec: Border.surfaceSpec("widget", "border", root.borderColor, 1)
@@ -224,8 +230,8 @@ BorderSurface {
     anchors.left: parent.left
     anchors.right: parent.right
     anchors.verticalCenter: parent.verticalCenter
-    anchors.leftMargin: T.padding.card
-    anchors.rightMargin: T.padding.card
+    anchors.leftMargin: root.sideMargin
+    anchors.rightMargin: root.sideMargin
     height: Math.min(header.implicitHeight + listViewport.anchors.topMargin + listContent.implicitHeight,
       Math.max(0, root.height - 2 * root.padding))
 
@@ -236,6 +242,8 @@ BorderSurface {
 
       Text {
         id: heading
+        width: parent.width
+        elide: Text.ElideRight
         textFormat: Text.PlainText
         text: "TOP PROCESSES"
         color: root.textColor
@@ -248,6 +256,7 @@ BorderSurface {
       Text {
         id: samplingNote
         width: parent.width
+        elide: Text.ElideRight
         textFormat: Text.PlainText
         text: !root.samplingActive ? "Sampling paused"
           : "CPU: 100% = one core" + (root.sampleReady ? "" : " · Measuring…")
@@ -269,7 +278,7 @@ BorderSurface {
           font.pixelSize: T.type.label
           font.weight: T.weight.bold
           font.letterSpacing: T.tracking.tight
-          width: parent.width * 0.5
+          width: parent.width * root.nameFraction
         }
         Text {
           textFormat: Text.PlainText
@@ -279,11 +288,12 @@ BorderSurface {
           font.pixelSize: T.type.label
           font.weight: T.weight.bold
           font.letterSpacing: T.tracking.tight
-          width: parent.width * 0.25
+          width: parent.width * root.valueFraction
           horizontalAlignment: Text.AlignRight
         }
         Text {
           textFormat: Text.PlainText
+          visible: root.showSecondary
           text: root.sortBy === "mem" ? "CPU" : "MEM"
           color: Theme.resolveDimColor(root.textColor)
           font.family: Style.font.family
@@ -404,12 +414,12 @@ BorderSurface {
               font.family: Style.font.family
               font.pixelSize: T.type.body
               elide: Text.ElideRight
-              width: parent.width * 0.5
+              width: parent.width * root.nameFraction
               anchors.verticalCenter: parent.verticalCenter
             }
 
             Item {
-              width: parent.width * 0.25
+              width: parent.width * root.valueFraction
               height: parent.height
               anchors.verticalCenter: parent.verticalCenter
 
@@ -428,6 +438,7 @@ BorderSurface {
             }
 
             Text {
+              visible: root.showSecondary
               textFormat: Text.PlainText
               text: Model.formatPercent(root.sortBy === "mem"
                 ? procRow.modelData.cpu : procRow.modelData.mem)

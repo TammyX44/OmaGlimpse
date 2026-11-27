@@ -44,6 +44,16 @@ ShellRoot {
         if (qtest_results.failed) { failures++; console.error("SIZING_UI_FAILED " + qtest_results.functionName) }
         else passes++
       }
+      // Quickshell does not print QtTest's assertion log, so say what failed.
+      function verify(condition, message) {
+        if (!condition) { console.error("FAIL! " + message); fail(message || "verification failed") }
+      }
+      function compare(actual, expected, message) {
+        if (actual !== expected) {
+          console.error("FAIL! " + (message || "") + " actual=" + actual + " expected=" + expected)
+          fail("comparison failed")
+        }
+      }
       function cleanupTestCase() { console.log("SIZING_UI_TOTAL " + passes + " passed, " + failures + " failed") }
       function configure(card, width, height) {
         var cfg = Config.defaultConfig()
@@ -61,6 +71,17 @@ ShellRoot {
         verify(point.x + content.width <= card.width + 1, card.widgetId + ": right")
         if (card.widgetId !== "media")
           verify(Math.abs(point.y - (card.height - content.height) / 2) <= 1, card.widgetId + ": centred")
+      }
+      // Like assertContentFits, but reports instead of stopping at the first miss.
+      function fitProblem(card) {
+        var content = findChild(card, "widgetSizingContent")
+        if (!content) return "no content"
+        var point = card.mapFromItem(content, 0, 0)
+        if (point.y < -1) return "top " + point.y
+        if (point.y + content.height > card.height + 1) return "bottom " + (point.y + content.height - card.height)
+        if (point.x < -1) return "left " + point.x
+        if (point.x + content.width > card.width + 1) return "right " + (point.x + content.width - card.width)
+        return ""
       }
       function test_a_every_card_auto_manual_and_content_floor() {
         for (var i = 0; i < cards.length; i++) {
@@ -180,6 +201,8 @@ ShellRoot {
         compare(findChild(controls, "demoHeightFocus").visible, true)
         keyClick(Qt.Key_Right)
         compare(dimensions.signalArguments[0][1], 290)
+        // A screen 1000 px tall (the slider cannot ask for more than it can show).
+        controls.maximumHeight = 1000
         controls.minimumHeight = 1400
         controls.actualHeight = 1400
         controls.widgetCfg = {cardWidth:330,cardHeight:0}
@@ -199,6 +222,30 @@ ShellRoot {
         dimensions.clear()
         keyClick(Qt.Key_Return)
         compare(dimensions.signalArguments[0][1], 0)
+        // No fixed 500 x 1000 cap: the sliders follow the screen they are given.
+        controls.maximumHeight = 2160
+        controls.maximumWidth = 3840
+        controls.minimumHeight = 210
+        var widthSlider = findChild(controls, "demoWidthSlider")
+        compare(widthSlider.minimum, 120)
+        compare(widthSlider.maximum, 3840)
+        compare(slider.maximum, 2160)
+        controls.maximumWidth = 1488
+        controls.maximumHeight = 780
+        compare(widthSlider.maximum, 1488)
+        compare(slider.maximum, 780)
+        dimensions.clear()
+        widthSlider.moved(1400)
+        compare(dimensions.signalArguments[0][0], "cardWidth")
+        compare(dimensions.signalArguments[0][1], 1400)
+        dimensions.clear()
+        widthSlider.moved(60)
+        compare(dimensions.signalArguments[0][1], 120)
+        controls.minimumWidth = 160
+        compare(widthSlider.minimum, 160)
+        controls.minimumWidth = 120
+        controls.maximumWidth = 3840
+        controls.maximumHeight = 2160
       }
       function test_e_system_rings_do_not_shrink_when_height_grows() {
         for (var showGpu of [true,false]) {
@@ -227,6 +274,27 @@ ShellRoot {
         compare(system.compactLayout, true)
         compare(system.effectiveGaugeDiameter, 102)
         compare(system.height, 170)
+      }
+      // Any size the user can drag a card to must still lay out: content inside
+      // the card, and the card never smaller than the minimum it reports.
+      function test_f_extreme_sizes_fit_every_card() {
+        battery.profiles = ["power-saver", "balanced", "performance"]
+        var problems = []
+        for (var card of cards) {
+          for (var width of [120, 150, 190, 240, 700, 1300]) {
+            for (var height of [56, 80, 110, 200, 520, 700]) {
+              configure(card, width, height)
+              wait(20)
+              compare(card.width, width, card.widgetId + " width " + width + "x" + height)
+              verify(card.height >= height, card.widgetId + " height " + width + "x" + height + " got " + card.height)
+              verify(card.height >= card.minimumCardHeight, card.widgetId + " floor " + width + "x" + height)
+              verify(card.minimumCardHeight < 460, card.widgetId + " floor stays modest, got " + card.minimumCardHeight)
+              var problem = fitProblem(card)
+              if (problem) problems.push(card.widgetId + " " + width + "x" + height + ": " + problem)
+            }
+          }
+        }
+        verify(problems.length === 0, problems.join("; "))
       }
       function test_z_capture_safe_fixture() {
         if (!Quickshell.env("SIZING_TEST_IMAGE") && !Quickshell.env("SIZING_GEOMETRY_ONLY")) return

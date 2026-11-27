@@ -42,17 +42,21 @@ BorderSurface {
   readonly property string temperatureUnit: root.widgetCfg.unit === "fahrenheit" ? "fahrenheit" : "celsius"
   readonly property string unitSymbol: root.temperatureUnit === "fahrenheit" ? "°F" : "°C"
   readonly property real requestedHeight: Sizing.requestedHeight(root.widgetCfg.cardHeight)
-  readonly property real minimumCardHeight: 80
+  // Under this width the hero reading and the sensor list cannot share a row:
+  // the list drops beneath the reading instead of being cut off.
+  readonly property bool narrowLayout: root.width < 190
+  readonly property real minimumCardHeight: root.narrowLayout
+    ? 2 * T.padding.compact + heroColumn.implicitHeight + sensorColumn.implicitHeight + T.spacing.sm : 80
   // The one-minute trend sits under the readings. Auto height grows to fit it;
   // a manual height shows it only when the whole block fits, so shorter cards
   // keep today's layout instead of squeezing the graph.
   readonly property real historyBlockHeight: T.spacing.sm + T.sparkline.height + T.spacing.xxs + Math.ceil(captionFont.height)
   readonly property bool historyVisible: root.showHistory
     && (root.requestedHeight === 0 || root.requestedHeight >= root.naturalCardHeight)
-  readonly property bool shortLayout: root.requestedHeight > 0 && root.requestedHeight < 100
+  readonly property bool shortLayout: !root.narrowLayout && root.requestedHeight > 0 && root.requestedHeight < 100
   readonly property bool compactLayout: root.width <= 240 || root.shortLayout
   readonly property int contentSpacing: root.compactLayout ? T.spacing.sm : T.spacing.lg
-  readonly property int contentPadding: root.shortLayout ? T.padding.compact : T.padding.cardSmall
+  readonly property int contentPadding: root.shortLayout || root.narrowLayout ? T.padding.compact : T.padding.cardSmall
   readonly property int heroFontSize: root.shortLayout ? T.type.heroShort : root.compactLayout ? T.type.heroCompact : T.type.hero
   readonly property int detailFontSize: root.compactLayout ? T.type.body : T.type.title
 
@@ -65,7 +69,7 @@ BorderSurface {
   padding: root.contentPadding
 
   width: widgetCardWidth > 0 ? widgetCardWidth : 240
-  readonly property real naturalCardHeight: 110 + (root.showHistory ? root.historyBlockHeight : 0)
+  readonly property real naturalCardHeight: (root.narrowLayout ? root.minimumCardHeight : 110) + (root.showHistory ? root.historyBlockHeight : 0)
   FontMetrics { id: captionFont; font.family: Style.font.family; font.pixelSize: T.type.caption }
   height: Sizing.cardHeight(root.widgetCfg.cardHeight, root.naturalCardHeight, root.minimumCardHeight)
 
@@ -330,20 +334,32 @@ BorderSurface {
     width: root.width - 2 * root.contentPadding
     spacing: T.spacing.sm
 
-    Row {
+    Grid {
       id: sensorRow
       width: parent.width
-      spacing: root.contentSpacing
+      columns: root.narrowLayout ? 1 : 3
+      horizontalItemAlignment: Grid.AlignHCenter
+      verticalItemAlignment: Grid.AlignVCenter
+      spacing: root.narrowLayout ? T.spacing.sm : root.contentSpacing
 
       // --- Left: hero temp + status ---
       Column {
         id: heroColumn
-        width: (sensorRow.width - 1 - 2 * sensorRow.spacing) * 0.44
+        width: root.narrowLayout ? Math.min(sensorRow.width, 120) : (sensorRow.width - 1 - 2 * sensorRow.spacing) * 0.44
         spacing: T.spacing.xs
-        anchors.verticalCenter: parent.verticalCenter
 
+        // The reading and its unit sit together under the status word, however
+        // wide the card is, instead of hugging the divider.
+        TextMetrics {
+          id: heroMetrics
+          font.family: Style.font.family
+          font.pixelSize: root.heroFontSize
+          font.weight: T.weight.semibold
+          text: heroValue.text
+        }
         Row {
-          width: parent.width
+          width: Math.min(parent.width, Math.ceil(heroMetrics.advanceWidth) + 2
+            + (unitLabel.visible ? unitLabel.implicitWidth + T.spacing.xxs : 0))
           spacing: T.spacing.xxs
           anchors.horizontalCenter: parent.horizontalCenter
 
@@ -393,17 +409,17 @@ BorderSurface {
 
       // --- Vertical divider ---
       Rectangle {
+        visible: !root.narrowLayout
         width: 1
         height: root.shortLayout ? 54 : root.compactLayout ? 62 : 70
         color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.14)
-        anchors.verticalCenter: parent.verticalCenter
       }
 
       // --- Right: sensor rows with color dots ---
       Column {
-        width: sensorRow.width - heroColumn.width - 1 - 2 * sensorRow.spacing
+        id: sensorColumn
+        width: root.narrowLayout ? Math.min(sensorRow.width, 140) : sensorRow.width - heroColumn.width - 1 - 2 * sensorRow.spacing
         spacing: root.shortLayout ? T.spacing.xs : T.spacing.sm
-        anchors.verticalCenter: parent.verticalCenter
 
         // CPU row
         Row {

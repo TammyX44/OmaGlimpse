@@ -41,10 +41,19 @@ BorderSurface {
   readonly property real widgetCardWidth: Number(root.widgetCfg.cardWidth) || 0
   readonly property real requestedHeight: Sizing.requestedHeight(root.widgetCfg.cardHeight)
   readonly property bool compactNumbers: root.requestedHeight > 0 && root.requestedHeight < 160
-  readonly property bool compactSizing: root.requestedHeight > 0
+  // A narrow manual card puts DOWN above UP instead of squeezing two rings
+  // side by side; the ring then uses the card's height.
+  readonly property bool narrow: root.widgetCardWidth > 0 && (root.widgetCardWidth - 40 - 8) / 2 < 64
+  readonly property bool stacked: root.narrow && root.requestedHeight > 0 && !root.compactNumbers
+  readonly property real stackExtras: 2 * T.padding.compact + interfaceHeader.implicitHeight + 4 + (root.showHistory ? 28 : 0)
+  readonly property var stackGrid: Sizing.ringGrid(2, root.widgetCardWidth - 2 * T.padding.compact,
+    root.requestedHeight - root.stackExtras, 4, 38, 40, Sizing.ringCap(root.widgetGaugeDiameter))
+  readonly property bool compactSizing: !root.stacked && root.requestedHeight > 0
     && (root.compactNumbers || root.requestedHeight < root.baseGaugeDiameter + root.fullLayoutOverhead)
-  readonly property int contentPadding: root.compactSizing ? T.padding.compact : T.padding.card
-  readonly property real minimumCardHeight: root.showHistory ? 90 : 80
+  readonly property int contentPadding: root.compactSizing || root.stacked ? T.padding.compact : T.padding.card
+  readonly property real minimumCardHeight: root.stacked ? root.stackGrid.minHeight + root.stackExtras
+    : root.narrow && root.compactNumbers ? root.stackExtras + 70
+    : root.showHistory ? 90 : 80
   readonly property real baseGaugeDiameter: {
     if (widgetCardWidth <= 0) return widgetGaugeDiameter
     var avail = widgetCardWidth - 40 - 8
@@ -64,7 +73,7 @@ BorderSurface {
   readonly property real compactLayoutOverhead: 16 + interfaceHeader.implicitHeight
     + (root.showHistory ? 24 : 0) + (root.showHistory ? 2 : 1) * 4
     + Math.ceil(networkFont.height) + 3
-  readonly property real effectiveGaugeDiameter: root.requestedHeight > 0
+  readonly property real effectiveGaugeDiameter: root.stacked ? root.stackGrid.diameter : root.requestedHeight > 0
     ? Math.min(root.compactSizing ? root.baseGaugeDiameter : root.grownGaugeDiameter, Math.max(40, root.requestedHeight
       - (root.compactSizing ? root.compactLayoutOverhead : root.fullLayoutOverhead))) : root.grownGaugeDiameter
 
@@ -239,10 +248,11 @@ BorderSurface {
       anchors.horizontalCenter: parent.horizontalCenter
     }
 
-    Row {
+    Grid {
       id: gaugeRow
       visible: !root.compactNumbers
-      spacing: 8
+      columns: root.stacked ? root.stackGrid.cols : 2
+      spacing: root.stacked ? 4 : 8
       anchors.horizontalCenter: parent.horizontalCenter
 
       CircularGauge {
@@ -271,15 +281,16 @@ BorderSurface {
       }
     }
 
-    Row {
+    Grid {
       visible: root.compactNumbers
       width: parent.width
+      columns: root.narrow ? 1 : 2
       spacing: 8
       Repeater {
         model: [{label:"DOWN",speed:root.rxSpeed},{label:"UP",speed:root.txSpeed}]
         Column {
           required property var modelData
-          width: (content.width - 8) / 2
+          width: root.narrow ? content.width : (content.width - 8) / 2
           spacing: 2
           Text {
             width: parent.width
