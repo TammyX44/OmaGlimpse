@@ -8,6 +8,7 @@ import "lib/WidgetConfig.js" as Config
 import "lib/WidgetTheme.js" as Theme
 import "lib/WidgetLayout.js" as Layout
 import "lib/WidgetResize.js" as Resize
+import "lib/WidgetSizing.js" as Sizing
 import "lib/LayoutProfiles.js" as Profiles
 import "lib/WorkspaceRules.js" as Workspaces
 import "widgets"
@@ -1257,12 +1258,32 @@ PanelWindow {
   Component.onCompleted: configFile.reload()
   Component.onDestruction: root.finishPendingSave()
 
+  // Content zoom (see WidgetSizing.zoomFor). A card with both sizes set and
+  // larger than the virtual layout size is laid out at that virtual size and
+  // magnified; the widget only ever sees the virtual config.
+  function zoomFor(widgetId, cfg) {
+    var entry = cfg && cfg.widgets ? cfg.widgets[widgetId] : null
+    if (!entry) return 1
+    return Sizing.zoomFor(Number(entry.cardWidth), Number(entry.cardHeight))
+  }
+  function zoomedConfig(widgetId, cfg) {
+    var z = root.zoomFor(widgetId, cfg)
+    if (z === 1) return cfg
+    var c = shallowClone(cfg)
+    c.widgets = shallowClone(c.widgets)
+    c.widgets[widgetId] = shallowClone(c.widgets[widgetId])
+    c.widgets[widgetId].cardWidth = Number(c.widgets[widgetId].cardWidth) / z
+    c.widgets[widgetId].cardHeight = Number(c.widgets[widgetId].cardHeight) / z
+    return c
+  }
+
   // Push config + visual props into a loaded widget item.
   // Called on initial load and again on every configChanged.
   function applyWidgetProps(item, widgetId) {
     if (!item) return
     item.widgetId = widgetId
-    item.config = root.resizingId === widgetId && root.resizePreviewConfig ? root.resizePreviewConfig : root.config
+    item.config = root.zoomedConfig(widgetId, root.resizingId === widgetId && root.resizePreviewConfig ? root.resizePreviewConfig : root.config)
+    item.transformOrigin = Item.TopLeft
     item.cardColor = root.resolvedCardBg
     item.borderColor = root.resolvedBorder
     item.textColor = root.resolvedText
@@ -1278,11 +1299,16 @@ PanelWindow {
 
   // Live natural dimensions let height controls honour the content floor.
   property var cardMetrics: ({})
+  // Stacking order among overlapping cards: each resize raises its card.
+  property int raiseCounter: 0
   function updateCardMetric(item, widgetId) {
     if (!item) return
-    var metric = { width: item.width, height: item.height, minimumHeight: item.minimumCardHeight }
+    var z = item.scale > 0 ? item.scale : 1
+    var metric = { width: item.width * z, height: item.height * z, minimumHeight: item.minimumCardHeight,
+      minimumWidth: item.minimumCardWidth }
     var old = root.cardMetrics[widgetId]
-    if (old && old.width === metric.width && old.height === metric.height && old.minimumHeight === metric.minimumHeight) return
+    if (old && old.width === metric.width && old.height === metric.height && old.minimumHeight === metric.minimumHeight
+        && old.minimumWidth === metric.minimumWidth) return
     var next = shallowClone(root.cardMetrics)
     next[widgetId] = metric
     root.cardMetrics = next
@@ -1330,8 +1356,10 @@ PanelWindow {
       // on root.cardSizeCache) avoids a binding loop.
       property real initialW: root.cardWidth
       property real initialH: 200
-      width: cardLoader.item ? cardLoader.item.width : card.initialW
-      height: cardLoader.item ? cardLoader.item.height : card.initialH
+      readonly property real zoom: root.zoomFor(card.widgetId,
+        root.resizingId === card.widgetId && root.resizePreviewConfig ? root.resizePreviewConfig : root.config)
+      width: cardLoader.item ? cardLoader.item.width * card.zoom : card.initialW
+      height: cardLoader.item ? cardLoader.item.height * card.zoom : card.initialH
 
       // Trigger relayout only during initial load (first 2 seconds).
       // After that, data-driven size changes (e.g. media starting/stopping)
@@ -1453,6 +1481,7 @@ PanelWindow {
         source: root.widgetSourceUrl(card.widgetId)
         onLoaded: root.applyWidgetProps(item, card.widgetId)
       }
+      Binding { target: cardLoader.item; property: "scale"; value: card.zoom; when: cardLoader.item !== null }
 
       // --- Resize ---
       // Pointer travel arrives from the handles as a delta. Each step is turned
@@ -1482,7 +1511,12 @@ PanelWindow {
       function beginResize() {
         if (root.layoutSwitchPending || root.dragInProgress || !card.contentReady) return
         var metric = root.cardMetrics[card.widgetId]
-        var minHeight = Math.min(1000, Math.max(80, Math.ceil(Number(metric && metric.minimumHeight) || 80)))
+        // Limits come from the card's own readable minimum and from the screen,
+        // not from fixed caps: any size the monitor can show is allowed.
+        var minHeight = Math.max(Resize.MIN_HEIGHT, Math.ceil(Number(metric && metric.minimumHeight) || 0))
+        var minWidth = Math.max(Resize.MIN_WIDTH, Math.ceil(Number(metric && metric.minimumWidth) || 0))
+        var usableW = Math.max(minWidth, root.width - 2 * root.edgeMargin)
+        var usableH = Math.max(minHeight, root.height - root.barOffset - root.dockOffset - 2 * root.edgeMargin)
         var start = { x: card.x, y: card.y, width: card.width, height: card.height }
         var converted = card.convertToManual()
         if (converted) { start.x = converted.x; start.y = converted.y }
@@ -1491,7 +1525,7 @@ PanelWindow {
         root.resizingId = card.widgetId
         card.resizeSession = { start: start, converted: converted !== null, last: null, lastKey: "", matchKey: "",
           neighbours: root.getAllCardRects(card.widgetId),
-          limits: { minWidth: 200, maxWidth: 500, minHeight: minHeight, maxHeight: 1000,
+          limits: { minWidth: minWidth, maxWidth: usableW, minHeight: minHeight, maxHeight: usableH,
             bounds: { left: 0, top: root.barOffset, right: root.width, bottom: root.height - root.dockOffset } } }
       }
 
@@ -1508,8 +1542,8 @@ PanelWindow {
         s.last = r
         card.x = r.x
         card.y = r.y
-        card.widgetItem.config = root.resizePreviewFor(card.widgetId,
-          r.touchedWidth ? r.width : undefined, r.touchedHeight ? r.height : undefined)
+        card.widgetItem.config = root.zoomedConfig(card.widgetId, root.resizePreviewFor(card.widgetId,
+          r.touchedWidth ? r.width : undefined, r.touchedHeight ? r.height : undefined))
 
         card.resizeBadge = Math.round(card.width) + " \u00d7 " + Math.round(card.height)
         card.resizeLimit = Resize.limitLabel(r)
@@ -1546,7 +1580,9 @@ PanelWindow {
         if (last && last.touchedHeight && last.height !== Math.round(s.start.height)) values.cardHeight = last.height
         card.x = endRect.x
         card.y = endRect.y
-        card.z = 0
+        // The card that was just resized stays above any card it now overlaps.
+        root.raiseCounter += 1
+        card.z = Math.min(99, 1 + root.raiseCounter * 0.001)
         var id = card.widgetId
         Qt.callLater(function() {
           root.resizingId = ""

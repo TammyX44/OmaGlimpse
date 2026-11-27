@@ -170,14 +170,14 @@ ShellRoot {
         for (var diameter of [60, 100, 110, 150, 160]) {
           configure(system, {cardWidth: 500, cardHeight: 1000, gaugeDiameter: diameter,
             showCpu: true, showRam: false, showGpu: false})
-          var cap = Math.max(diameter, Math.min(240, diameter * 2))
+          var cap = Math.max(diameter, Math.min(320, diameter * 2))
           near(system.effectiveGaugeDiameter, cap, "single ring " + diameter)
-          verify(system.effectiveGaugeDiameter <= Math.max(240, diameter), "hard ceiling")
+          verify(system.effectiveGaugeDiameter <= Math.max(400, diameter), "hard ceiling")
           fits(system)
         }
         configure(system, {cardWidth: 500, cardHeight: 1000, gaugeDiameter: 160,
           showCpu: true, showRam: false, showGpu: false})
-        compare(system.effectiveGaugeDiameter, 240)
+        compare(system.effectiveGaugeDiameter, 320)
         configure(battery, {cardWidth: 500, cardHeight: 1000, gaugeDiameter: 100})
         compare(battery.effectiveGaugeDiameter, 200)
         configure(network, {cardWidth: 500, cardHeight: 1000, gaugeDiameter: 160})

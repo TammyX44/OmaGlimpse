@@ -96,8 +96,8 @@ ShellRoot {
                 card.widgetId + " shrank at " + width + "x" + height + " preferred=" + preferred
                 + " from=" + previous + " to=" + card.effectiveGaugeDiameter)
               // The configured diameter is a starting size: rings may grow into a
-              // wider card, but never past twice it (or 240px).
-              verify(card.effectiveGaugeDiameter <= Math.max(preferred, Math.min(240, preferred * 2)) + 0.01,
+              // wider card, but never past twice it (or 400px).
+              verify(card.effectiveGaugeDiameter <= Math.max(preferred, Math.min(400, preferred * 2)) + 0.01,
                 "ring growth cap")
               // Cards no wider than their Auto width keep the old ceiling.
               if (width <= 260) verify(card.effectiveGaugeDiameter <= preferred + 0.01, "preferred diameter cap")

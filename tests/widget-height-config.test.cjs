@@ -13,8 +13,8 @@ test('all seven cards default to Auto height, including legacy configs', () => {
 
 test('manual heights are rounded and bounded while invalid heights become Auto', () => {
   const cases = [
-    [0, 0], ['0', 0], [80, 80], [1000, 1000], [1, 80], [-50, 80],
-    [1001, 1000], [279.4, 279], [279.5, 280], [' 321.6 ', 322],
+    [0, 0], ['0', 0], [56, 56], [80, 80], [1000, 1000], [1, 56], [-50, 56],
+    [1001, 1001], [2160, 2160], [8192, 8192], [8193, 8192], [1e9, 8192], [279.4, 279], [279.5, 280], [' 321.6 ', 322],
     [undefined, 0], [null, 0], ['', 0], ['  ', 0], ['bad', 0],
     ['Infinity', 0], [Infinity, 0], [-Infinity, 0], [NaN, 0],
     [true, 0], [false, 0], [[], 0], [[250], 0], [{}, 0]

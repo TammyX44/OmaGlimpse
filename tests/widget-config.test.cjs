@@ -24,7 +24,7 @@ test('parse result rejects malformed configuration rather than replacing it', ()
 })
 test('normalizes numbers and strips prototype keys without polluting objects', () => {
   const cfg = config.parseConfig('{"__proto__":{"polluted":true},"widgets":{"battery":{"cardWidth":-50,"gaugeDiameter":900,"refreshInterval":1,"showPower":"false"}}}')
-  assert.equal(cfg.widgets.battery.cardWidth, 200)
+  assert.equal(cfg.widgets.battery.cardWidth, 120, 'a corrupt width falls back to the readable minimum')
   assert.equal(cfg.widgets.battery.gaugeDiameter, 100)
   assert.equal(cfg.widgets.battery.refreshInterval, 500)
   assert.equal(cfg.widgets.battery.showPower, true)

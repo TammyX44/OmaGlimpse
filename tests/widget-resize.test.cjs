@@ -168,7 +168,7 @@ test('unknown handles and missing limits fall back safely', () => {
   const bad = R.resize(start, 'banana', { x: 50, y: 50 }, limits, [], { snap: false })
   assert.deepEqual([bad.x, bad.y, bad.width, bad.height], [400, 300, 300, 200])
   const noLimits = R.resize(start, 'se', { x: 900, y: 900 }, undefined, [], { snap: false })
-  assert.deepEqual([noLimits.width, noLimits.height], [500, 1000])
+  assert.deepEqual([noLimits.width, noLimits.height], [1200, 1100], 'the default limits are only a safety net')
   const garbage = R.resize({ x: 'a' }, 'se', { x: 10, y: 10 }, null, null, null)
   assert.ok([garbage.x, garbage.y, garbage.width, garbage.height].every(Number.isFinite))
 })
@@ -181,32 +181,32 @@ test('results are whole pixels', () => {
   }
 })
 
-test('growth stops at a neighbour edge plus the card gap', () => {
+test('growth stops at a neighbour edge plus the card gap when blocking is asked for', () => {
   const right = { widgetId: 'media', x: 760, y: 280, width: 300, height: 240 }
-  const r = R.resize(start, 'e', { x: 100, y: 0 }, limits, [right], { snap: false, gap: 12 })
+  const r = R.resize(start, 'e', { x: 100, y: 0 }, limits, [right], { snap: false, gap: 12, blockNeighbours: true })
   assert.equal(r.width, 348)
   assert.equal(r.x + r.width, 748)
   assert.ok(r.blockedWidth)
   assert.equal(R.limitLabel(r), 'Next card')
-  const free2 = R.resize(start, 'e', { x: 40, y: 0 }, limits, [right], { snap: false, gap: 12 })
+  const free2 = R.resize(start, 'e', { x: 40, y: 0 }, limits, [right], { snap: false, gap: 12, blockNeighbours: true })
   assert.equal(free2.width, 340)
   assert.ok(!free2.blockedWidth)
 })
 
 test('left and top growth stop at neighbours too', () => {
   const left = { widgetId: 'a', x: 100, y: 280, width: 200, height: 240 }
-  const w = R.resize(start, 'w', { x: -90, y: 0 }, limits, [left], { snap: false, gap: 12 })
+  const w = R.resize(start, 'w', { x: -90, y: 0 }, limits, [left], { snap: false, gap: 12, blockNeighbours: true })
   assert.equal(w.x, 312)
   assert.equal(w.x + w.width, 700)
   const above = { widgetId: 'b', x: 380, y: 100, width: 400, height: 150 }
-  const n = R.resize(start, 'n', { x: 0, y: -90 }, limits, [above], { snap: false, gap: 12 })
+  const n = R.resize(start, 'n', { x: 0, y: -90 }, limits, [above], { snap: false, gap: 12, blockNeighbours: true })
   assert.equal(n.y, 262)
   assert.equal(n.y + n.height, 500)
 })
 
 test('a corner gives up the axis that keeps the most area', () => {
   const diagonal = { widgetId: 'd', x: 760, y: 520, width: 200, height: 200 }
-  const r = R.resize(start, 'se', { x: 100, y: 100 }, limits, [diagonal], { snap: false, gap: 12 })
+  const r = R.resize(start, 'se', { x: 100, y: 100 }, limits, [diagonal], { snap: false, gap: 12, blockNeighbours: true })
   assert.ok(r.x + r.width <= 748 || r.y + r.height <= 508)
   assert.ok(r.blockedWidth || r.blockedHeight)
   assert.ok(!(r.blockedWidth && r.blockedHeight))
@@ -215,14 +215,14 @@ test('a corner gives up the axis that keeps the most area', () => {
 
 test('cards the start rectangle already overlaps do not block a resize', () => {
   const overlapping = { widgetId: 'o', x: 650, y: 320, width: 200, height: 100 }
-  const r = R.resize(start, 'e', { x: 40, y: 0 }, limits, [overlapping], { snap: false, gap: 12 })
+  const r = R.resize(start, 'e', { x: 40, y: 0 }, limits, [overlapping], { snap: false, gap: 12, blockNeighbours: true })
   assert.equal(r.width, 340)
   assert.ok(!r.blockedWidth)
 })
 
 test('shrinking is never blocked by a neighbour', () => {
   const right = { widgetId: 'media', x: 712, y: 280, width: 300, height: 240 }
-  const r = R.resize(start, 'e', { x: -60, y: 0 }, limits, [right], { snap: false, gap: 12 })
+  const r = R.resize(start, 'e', { x: -60, y: 0 }, limits, [right], { snap: false, gap: 12, blockNeighbours: true })
   assert.equal(r.width, 240)
   assert.ok(!r.blockedWidth)
 })
@@ -233,4 +233,57 @@ test('a neighbour snap that lands on the minimum still reports the limit', () =>
   assert.equal(r.width, 200)
   assert.ok(r.atMinWidth)
   assert.equal(r.x, 500)
+})
+
+test('by default a card is never stopped by a neighbour: it grows over it', () => {
+  const right = { widgetId: 'media', x: 760, y: 280, width: 300, height: 240 }
+  const r = R.resize(start, 'e', { x: 400, y: 0 }, limits, [right], { snap: false, gap: 12 })
+  assert.equal(r.width, 500)
+  assert.ok(!r.blockedWidth && !r.blockedHeight)
+  assert.equal(R.limitLabel(r), 'Maximum width')
+  const left = { widgetId: 'a', x: 100, y: 280, width: 200, height: 240 }
+  const w = R.resize(start, 'w', { x: -150, y: 0 }, limits, [left], { snap: false, gap: 12 })
+  assert.equal(w.width, 450)
+  assert.equal(w.x, 250)
+  const diagonal = { widgetId: 'd', x: 760, y: 520, width: 200, height: 200 }
+  const corner = R.resize(start, 'se', { x: 150, y: 150 }, limits, [diagonal], { snap: false, gap: 12 })
+  assert.deepEqual([corner.width, corner.height], [450, 350])
+  assert.ok(!corner.blockedWidth && !corner.blockedHeight)
+  // Overlap with several cards at once is fine too.
+  const many = [right, diagonal, { widgetId: 'x', x: 700, y: 300, width: 50, height: 50 }]
+  const all = R.resize(start, 'se', { x: 200, y: 400 }, limits, many, { snap: false })
+  assert.deepEqual([all.width, all.height], [500, 600])
+})
+
+test('limits can be as generous as the screen: wide, tall and tiny cards', () => {
+  const screen = { minWidth: R.MIN_WIDTH, maxWidth: 1488, minHeight: R.MIN_HEIGHT, maxHeight: 700,
+    bounds: { left: 0, top: 60, right: 1536, bottom: 864 } }
+  const big = R.resize({ x: 24, y: 84, width: 300, height: 200 }, 'se', { x: 5000, y: 5000 }, screen, [], { snap: false })
+  assert.deepEqual([big.width, big.height], [1488, 700])
+  assert.ok(big.atMaxWidth && big.atMaxHeight)
+  assert.equal(R.limitLabel(big), 'Maximum size')
+  const tiny = R.resize({ x: 24, y: 84, width: 300, height: 200 }, 'se', { x: -5000, y: -5000 }, screen, [], { snap: false })
+  assert.deepEqual([tiny.width, tiny.height], [120, 56])
+  assert.ok(tiny.atMinWidth && tiny.atMinHeight)
+  // A card that is already past the limits (a smaller monitor) shrinks to them.
+  const over = R.resize({ x: 0, y: 70, width: 2000, height: 900 }, 'e', { x: 0, y: 0 }, screen, [], { snap: false })
+  assert.equal(over.width, 1488)
+})
+
+test('the limits are the documented 120 x 56 floor and a corrupt-value ceiling', () => {
+  assert.equal(R.DEFAULT_LIMITS.minWidth, 120)
+  assert.equal(R.DEFAULT_LIMITS.minHeight, 56)
+  assert.equal(R.DEFAULT_LIMITS.maxWidth, 8192)
+  assert.equal(R.DEFAULT_LIMITS.maxHeight, 8192)
+  const crazy = R.resize(start, 'se', { x: 1e9, y: 1e9 }, undefined, [], { snap: false })
+  assert.deepEqual([crazy.width, crazy.height], [8192, 8192])
+})
+
+test('snapping stays a soft assist even while overlapping a neighbour', () => {
+  const others = [{ widgetId: 'battery', x: 450, y: 320, width: 343, height: 157 }]
+  const r = R.resize(start, 'se', { x: 41, y: -40 }, limits, others, {})
+  assert.equal(r.width, 343)
+  assert.equal(r.snappedWidthTo, 'battery')
+  const off = R.resize(start, 'se', { x: 41, y: -40 }, limits, others, { snap: false })
+  assert.deepEqual([off.width, off.height], [341, 160])
 })

@@ -1312,7 +1312,11 @@ PanelWindow {
                   widgetCfg: widgetSection.wcfg
                   labelWidth: expandedSettings.labelWidth
                   minimumHeight: widgetSection.wcfg.enabled !== false && panel.cardMetrics[widgetSection.wid]
-                    ? panel.cardMetrics[widgetSection.wid].minimumHeight : 80
+                    ? panel.cardMetrics[widgetSection.wid].minimumHeight : 56
+                  minimumWidth: widgetSection.wcfg.enabled !== false && panel.cardMetrics[widgetSection.wid]
+                    && panel.cardMetrics[widgetSection.wid].minimumWidth ? panel.cardMetrics[widgetSection.wid].minimumWidth : 120
+                  maximumWidth: panel.screen ? Math.max(120, panel.screen.width - 48) : 3840
+                  maximumHeight: panel.screen ? Math.max(56, panel.screen.height - 48) : 2160
                   actualHeight: panel.cardMetrics[widgetSection.wid] ? panel.cardMetrics[widgetSection.wid].height : 0
                   enabled: !panel.layoutBusy
                   textColor: panel.textColor

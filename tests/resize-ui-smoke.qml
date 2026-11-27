@@ -68,6 +68,9 @@ ShellRoot {
       function boundsFor(card) {
         // The hidden overlay is 100x100, so give the gesture a realistic screen.
         card.resizeSession.limits.bounds = { left: 0, top: 31, right: 1920, bottom: 1020 }
+        // The usable size is derived from the screen, which is 100 x 100 here.
+        card.resizeSession.limits.maxWidth = 1872
+        card.resizeSession.limits.maxHeight = 940
       }
       function place(card, x, y) { card.x = x; card.y = y }
 
@@ -199,14 +202,21 @@ ShellRoot {
         other.x = 700; other.y = 200
         card.beginResize()
         boundsFor(card)
+        // A neighbour never stops the drag: the card grows over it, up to the screen.
         card.updateResize("e", 2000, 0, true)
-        verify(card.x + card.width <= 700 - desktop.cardSpacing, "stops at the neighbour")
-        compare(card.resizeLimit, "Next card")
+        verify(card.x + card.width > 700 + other.width, "grows over the neighbour")
+        compare(card.x + card.width, 1920)
+        compare(card.resizeLimit, "Maximum width")
         compare(card.resizeLimitW, true)
+        verify(card.z >= 100, "the card being resized is above the others")
+        card.updateResize("e", 400, 0, true)
+        compare(card.resizeLimit, "")
+        compare(card.resizeLimitW, false)
+        // Cards much narrower than the old 200 px floor are allowed down to 120.
         card.updateResize("e", -2000, 0, true)
-        compare(card.width, 200)
+        compare(card.width, 120)
         compare(card.resizeLimit, "Minimum width")
-        compare(card.resizeBadge.indexOf("200 × "), 0)
+        compare(card.resizeBadge.indexOf("120 × "), 0)
         card.updateResize("e", -2000, 0, false)
         compare(card.resizeHint, "")
         card.finishResize(true)
@@ -214,6 +224,25 @@ ShellRoot {
         compare(desktop.undoStack.length, 0)
         compare(desktop.config.widgets.battery.cardWidth, 0)
         compare(desktop.cardItemFor("battery").width, desktop.cardItemFor("battery").widgetItem.width)
+      }
+
+      function test_f2_large_and_overlapping_sizes_are_saved_and_stay_on_top() {
+        desktop.undoStack = []
+        var card = desktop.cardItemFor("battery"), other = desktop.cardItemFor("diskUsage")
+        card.x = 300; card.y = 200
+        other.x = 700; other.y = 200
+        card.beginResize()
+        boundsFor(card)
+        card.updateResize("se", 900, 500, true)
+        card.finishResize(false)
+        settle()
+        card = desktop.cardItemFor("battery")
+        verify(desktop.config.widgets.battery.cardWidth > 1000, "no 500 px cap")
+        verify(desktop.config.widgets.battery.cardHeight > 600, "no 1000 px cap on the way up")
+        compare(desktop.undoStack.length, 1)
+        verify(card.z > desktop.cardItemFor("diskUsage").z, "the resized card stays above the one it covers")
+        desktop.undoLayout()
+        compare(desktop.config.widgets.battery.cardWidth, 0)
       }
 
       function test_g_auto_card_becomes_manual_in_a_single_step() {

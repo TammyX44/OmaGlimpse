@@ -20,5 +20,5 @@ RESIZE_TEST_CONFIG="$stage/config.json" \
   timeout 40s qs --no-color -p "$stage/shell.qml" > "$stage/result.log" 2>&1 || status=$?
 cp "$stage/result.log" "${RESIZE_TEST_LOG:-/dev/null}" 2>/dev/null || true
 tail -n 70 "$stage/result.log"
-if [ "$status" != 0 ] || ! rg -q 'RESIZE_UI_TOTAL 8 passed, 0 failed' "$stage/result.log" \
+if [ "$status" != 0 ] || ! rg -q 'RESIZE_UI_TOTAL 9 passed, 0 failed' "$stage/result.log" \
     || rg -q 'FAIL!|ReferenceError|TypeError|Failed to load configuration|Binding loop' "$stage/result.log"; then exit 1; fi
