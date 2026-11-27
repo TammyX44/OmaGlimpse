@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "../lib/LayoutProfiles.js" as Profiles
 import "../components"
@@ -29,10 +30,10 @@ Column {
   Text {
     width: parent.width; wrapMode: Text.WordWrap
     text: "Each monitor setup remembers its own arrangement, including resolution and scaling."
-    color: Color.foreground; font.family: Style.font.family; font.pixelSize: 12
+    color: Commons.Color.foreground; font.family: Style.font.family; font.pixelSize: 12
     textFormat: Text.PlainText
   }
-  Text { text: "Widget display"; color: Color.foreground; font.family: Style.font.family; font.pixelSize: 12 }
+  Text { text: "Widget display"; color: Commons.Color.foreground; font.family: Style.font.family; font.pixelSize: 12 }
   WidgetDropdown {
     objectName: "layoutDisplayPicker"
     width: parent.width; height: 34
@@ -52,14 +53,14 @@ Column {
   Row {
     width: parent.width; height: 32; spacing: 10
     visible: editor.options.snapToGrid !== false
-    Text { width: 80; anchors.verticalCenter: parent.verticalCenter; text: "Grid size"; color: Color.foreground; font.family: Style.font.family; font.pixelSize: 12 }
+    Text { width: 80; anchors.verticalCenter: parent.verticalCenter; text: "Grid size"; color: Commons.Color.foreground; font.family: Style.font.family; font.pixelSize: 12 }
     PanelSlider {
       width: Math.max(60, parent.width - 148); height: 32
       value: Number(editor.options.gridSize) || 8
       minimum: 4; maximum: 32; step: 4; integer: true
       onMoved: editor.editorChanged("gridSize", Math.round(value))
     }
-    Text { width: 48; anchors.verticalCenter: parent.verticalCenter; text: (Number(editor.options.gridSize) || 8) + " px"; color: Color.foreground; font.family: Style.font.family; font.pixelSize: 12 }
+    Text { width: 48; anchors.verticalCenter: parent.verticalCenter; text: (Number(editor.options.gridSize) || 8) + " px"; color: Commons.Color.foreground; font.family: Style.font.family; font.pixelSize: 12 }
   }
   Toggle {
     width: parent.width; label: "Alignment guides"
@@ -73,20 +74,20 @@ Column {
     bordered: true; focusable: true; enabled: editor.undoAvailable
     onClicked: editor.undoRequested()
   }
-  Text { text: "Named layouts"; color: Color.foreground; font.family: Style.font.family; font.pixelSize: 12 }
+  Text { text: "Named layouts"; color: Commons.Color.foreground; font.family: Style.font.family; font.pixelSize: 12 }
   Rectangle {
     width: parent.width; height: 36; radius: 6
-    color: Color.background
-    border.width: 1; border.color: nameInput.activeFocus ? Color.accent : Color.popups.border
+    color: Commons.Color.background
+    border.width: 1; border.color: nameInput.activeFocus ? Commons.Color.accent : Commons.Color.popups.border
     SafeTextField {
       id: nameInput
       objectName: "layoutNameInput"
       anchors.fill: parent; anchors.margins: 9
-      color: Color.foreground; font.family: Style.font.family; font.pixelSize: 12
+      color: Commons.Color.foreground; font.family: Style.font.family; font.pixelSize: 12
       maximumLength: 48; selectByMouse: true; clip: true; framed: false
       Accessible.name: "New layout name"
       onTextChanged: editor.armedAction = ""
-      Text { anchors.fill: parent; visible: !nameInput.text; text: "e.g. Work or Gaming"; color: Color.foreground; opacity: 0.65; font: nameInput.font }
+      Text { anchors.fill: parent; visible: !nameInput.text; text: "e.g. Work or Gaming"; color: Commons.Color.foreground; opacity: 0.65; font: nameInput.font }
     }
   }
   Button {
@@ -131,6 +132,6 @@ Column {
   Text {
     width: parent.width; visible: !!editor.statusText
     text: editor.statusText; textFormat: Text.PlainText; wrapMode: Text.WordWrap
-    color: Color.foreground; font.family: Style.font.family; font.pixelSize: 11
+    color: Commons.Color.foreground; font.family: Style.font.family; font.pixelSize: 11
   }
 }

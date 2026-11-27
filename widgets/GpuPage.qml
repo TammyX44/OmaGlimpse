@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import "../lib/WidgetTokens.js" as T
 import "../lib/GpuModel.js" as Gpu
 import "../components"
@@ -18,8 +19,8 @@ Item {
   property real diameter: 110
   property bool compact: false
   property bool showDeviceName: true
-  property color accentColor: Color.accent
-  property color textColor: Color.foreground
+  property color accentColor: Commons.Color.accent
+  property color textColor: Commons.Color.foreground
   property color subTextColor: Qt.rgba(textColor.r, textColor.g, textColor.b, 0.6)
 
   width: root.diameter

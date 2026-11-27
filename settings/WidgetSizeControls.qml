@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Independent dimensions: manual cards adapt, while Auto restores their full layout.
@@ -14,8 +15,8 @@ Column {
   property real maximumWidth: 3840
   property real maximumHeight: 2160
   property real actualHeight: 0
-  property color textColor: Color.foreground
-  property color accentColor: Color.accent
+  property color textColor: Commons.Color.foreground
+  property color accentColor: Commons.Color.accent
   signal dimensionChanged(string key, real value)
   spacing: 4
 

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import qs.Commons
+import qs.Commons as Commons
 import "../lib/GpuModel.js" as Gpu
 import "../lib/WidgetTokens.js" as T
 
@@ -15,8 +16,8 @@ Item {
   property bool discoveryReady: false
   property real diameter: 110
   property bool compact: false
-  property color accentColor: Color.accent
-  property color textColor: Color.foreground
+  property color accentColor: Commons.Color.accent
+  property color textColor: Commons.Color.foreground
   property color subTextColor: Qt.rgba(textColor.r, textColor.g, textColor.b, 0.6)
   readonly property int selectedIndex: Gpu.selectedIndex(root.devices, root.selectedId)
   readonly property var device: root.selectedIndex >= 0 ? root.devices[root.selectedIndex] : null

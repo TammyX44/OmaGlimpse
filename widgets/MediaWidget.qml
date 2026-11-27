@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "../lib/WidgetConfig.js" as Config
 import "../lib/WidgetTheme.js" as Theme
@@ -28,8 +29,8 @@ BorderSurface {
   property var config: ({})
   property color cardColor: Qt.rgba(0.09, 0.09, 0.10, 0.75)
   property color borderColor: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.15)
-  property color textColor: Color.foreground
-  property color accentColor: Color.accent
+  property color textColor: Commons.Color.foreground
+  property color accentColor: Commons.Color.accent
   property real cardRadius: T.radius.card
   property real gaugeDiameter: 120
   property bool samplingEnabled: true

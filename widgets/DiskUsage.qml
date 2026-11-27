@@ -3,6 +3,7 @@ import QtQuick.Controls as Controls
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "../lib/WidgetModel.js" as Model
 import "../lib/WidgetConfig.js" as Config
@@ -19,8 +20,8 @@ BorderSurface {
   property var config: ({})
   property color cardColor: Qt.rgba(0.09, 0.09, 0.10, 0.95)
   property color borderColor: Qt.rgba(1, 1, 1, 0.12)
-  property color textColor: Color.foreground
-  property color accentColor: Color.accent
+  property color textColor: Commons.Color.foreground
+  property color accentColor: Commons.Color.accent
   property real cardRadius: T.radius.card
   property real gaugeDiameter: 120
   property bool samplingEnabled: true
@@ -267,7 +268,7 @@ BorderSurface {
           visible: root.errorMessage !== ""
           textFormat: Text.PlainText
           text: root.errorMessage
-          color: Color.urgent
+          color: Commons.Color.urgent
           font.family: Style.font.family
           font.pixelSize: T.type.body
           wrapMode: Text.Wrap
@@ -338,7 +339,7 @@ BorderSurface {
                 width: parent.width * (diskRow.modelData.percent / 100)
                 height: parent.height
                 radius: T.radius.bar
-                color: diskRow.modelData.percent > 90 ? Color.urgent : root.accentColor
+                color: diskRow.modelData.percent > 90 ? Commons.Color.urgent : root.accentColor
 
                 Behavior on width {
                   NumberAnimation { duration: 400; easing.type: Easing.OutCubic }

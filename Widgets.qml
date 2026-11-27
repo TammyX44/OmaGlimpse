@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "lib/WidgetConfig.js" as Config
 import "lib/WidgetTheme.js" as Theme
@@ -357,14 +358,14 @@ PanelWindow {
   readonly property color resolvedCardBg: Theme.resolveCardColor(root.config)
   readonly property color resolvedBorder: Theme.resolveBorderColor(root.config)
 
-  // Omarchy theme swaps mutate Color.foreground/background/accent. The
+  // Omarchy theme swaps mutate Commons.Color.foreground/background/accent. The
   // resolved* bindings above re-evaluate automatically, but the per-card
   // color props are pushed imperatively through applyWidgetProps(), which
   // only runs on widgetConfigRefresh. Re-emit that signal whenever the
   // foundational palette changes so cards recolor live without needing an
   // edit-mode toggle.
   Connections {
-    target: Color
+    target: Commons.Color
     function onForegroundChanged() { root.widgetConfigRefresh() }
     function onBackgroundChanged() { root.widgetConfigRefresh() }
     function onAccentChanged() { root.widgetConfigRefresh() }
@@ -1611,9 +1612,9 @@ PanelWindow {
         active: root.editMode && !card.clickThrough
         sourceComponent: ResizeHandles {
           accentColor: root.resolvedAccent
-          limitColor: Color.urgent
-          textColor: Color.popups.text
-          badgeColor: Color.popups.background
+          limitColor: Commons.Color.urgent
+          textColor: Commons.Color.popups.text
+          badgeColor: Commons.Color.popups.background
           cardRadius: root.cardRadius
           interactive: !root.layoutSwitchPending && card.contentReady
           badgeText: card.resizeBadge
@@ -1939,9 +1940,9 @@ PanelWindow {
     widgetId: root.contextMenuWidgetId
     config: root.config
     editMode: root.editMode
-    cardColor: Color.popups.background
-    borderColor: Color.popups.border
-    textColor: Color.popups.text
+    cardColor: Commons.Color.popups.background
+    borderColor: Commons.Color.popups.border
+    textColor: Commons.Color.popups.text
     accentColor: root.resolvedAccent
     visible: root.contextMenuVisible
 

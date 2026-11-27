@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import "../components"
 import "../lib/WorkspaceRules.js" as Rules
 import "../lib/WidgetTokens.js" as Tokens
@@ -13,8 +14,8 @@ Column {
   // Active workspace of the overlay's monitor; -1 when unknown.
   property int activeWorkspace: -1
   property real labelWidth: 100
-  property color textColor: Color.foreground
-  property color accentColor: Color.accent
+  property color textColor: Commons.Color.foreground
+  property color accentColor: Commons.Color.accent
   signal workspacesCommitted(var workspaces)
   spacing: Tokens.spacing.xs
 
@@ -110,7 +111,7 @@ Column {
     text: root.typedError !== "" ? root.typedError : root.hint
     textFormat: Text.PlainText
     wrapMode: Text.WordWrap
-    color: root.typedError !== "" ? Color.urgent : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.72)
+    color: root.typedError !== "" ? Commons.Color.urgent : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.72)
     font.family: Style.font.family
     font.pixelSize: Tokens.type.body
   }

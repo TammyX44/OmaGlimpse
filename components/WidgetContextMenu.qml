@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "../lib/WidgetConfig.js" as Config
 
@@ -19,10 +20,10 @@ PanelWindow {
   property string widgetId: ""
   property var config: ({})
   property bool editMode: false
-  property color cardColor: Color.popups.background
-  property color borderColor: Color.popups.border
-  property color textColor: Color.popups.text
-  property color accentColor: Color.accent
+  property color cardColor: Commons.Color.popups.background
+  property color borderColor: Commons.Color.popups.border
+  property color textColor: Commons.Color.popups.text
+  property color accentColor: Commons.Color.accent
 
   signal widgetConfigChanged(string widgetId, string key, var value)
   signal openSettings()

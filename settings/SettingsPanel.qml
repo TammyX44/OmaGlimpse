@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "../lib/WidgetConfig.js" as Config
 import "../lib/WidgetTheme.js" as Theme
@@ -27,10 +28,10 @@ PanelWindow {
   signal editorChanged(string key, var value)
   signal undoRequested()
   signal namedLayoutRequested(string name, string action)
-  property color accentColor: Color.accent
-  property color textColor: Color.foreground
-  property color cardColor: Color.popups.background
-  property color borderColor: Color.popups.border
+  property color accentColor: Commons.Color.accent
+  property color textColor: Commons.Color.foreground
+  property color cardColor: Commons.Color.popups.background
+  property color borderColor: Commons.Color.popups.border
 
   signal widgetConfigChanged(string widgetId, string key, var value)
   signal globalConfigChanged(string key, var value)
@@ -377,7 +378,7 @@ PanelWindow {
             visible: panel.configError !== "" || panel.saveStatus !== ""
             text: panel.configError || panel.saveStatus
             textFormat: Text.PlainText
-            color: panel.configError ? Color.urgent : panel.textColor
+            color: panel.configError ? Commons.Color.urgent : panel.textColor
             font.family: Style.font.family
             font.pixelSize: 12
             wrapMode: Text.WordWrap
@@ -402,7 +403,7 @@ PanelWindow {
             width: parent.width
             visible: panel.layoutWarning !== ""
             text: panel.layoutWarning
-            color: Color.urgent
+            color: Commons.Color.urgent
             font.family: Style.font.family
             font.pixelSize: 12
             wrapMode: Text.WordWrap
@@ -968,7 +969,7 @@ PanelWindow {
               width: parent.width
               visible: panel.config.themeMode === "custom" && panel.colorInputError !== ""
               text: panel.colorInputError
-              color: Color.urgent
+              color: Commons.Color.urgent
               font.family: Style.font.family
               font.pixelSize: 11
               wrapMode: Text.WordWrap

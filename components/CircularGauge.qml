@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import qs.Commons
+import qs.Commons as Commons
 import "../lib/WidgetTokens.js" as T
 
 // Circular ring gauge — reusable component for all widget gauges.
@@ -17,9 +18,9 @@ Item {
   property string label: ""       // e.g. "CPU"
   property string subLabel: ""    // e.g. "Load 1.85"
   property string displayText: "" // overrides center text if non-empty
-  property color accentColor: Color.accent
+  property color accentColor: Commons.Color.accent
   property color trackColor: Qt.rgba(textColor.r, textColor.g, textColor.b, 0.10)
-  property color textColor: Color.foreground
+  property color textColor: Commons.Color.foreground
   property color subTextColor: Qt.rgba(textColor.r, textColor.g, textColor.b, 0.60)
   property real diameter: 100
   property real arcWidth: 4          // configurable stroke thickness

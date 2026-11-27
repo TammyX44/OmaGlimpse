@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import "../lib/WidgetTokens.js" as T
 
 // Edge and corner resize grips for one card, shown only in edit mode.
@@ -17,10 +18,10 @@ Item {
   id: root
   objectName: "resizeHandles"
 
-  property color accentColor: Color.accent
-  property color limitColor: Color.urgent
-  property color textColor: Color.foreground
-  property color badgeColor: Color.background
+  property color accentColor: Commons.Color.accent
+  property color limitColor: Commons.Color.urgent
+  property color textColor: Commons.Color.foreground
+  property color badgeColor: Commons.Color.background
   property real cardRadius: T.radius.card
   property bool interactive: true
 

@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.UPower
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "../lib/WidgetConfig.js" as Config
 import "../lib/WidgetTheme.js" as Theme
@@ -22,8 +23,8 @@ BorderSurface {
   property var config: ({})
   property color cardColor: Qt.rgba(0.09, 0.09, 0.10, 0.95)
   property color borderColor: Qt.rgba(1, 1, 1, 0.12)
-  property color textColor: Color.foreground
-  property color accentColor: Color.accent
+  property color textColor: Commons.Color.foreground
+  property color accentColor: Commons.Color.accent
   property real cardRadius: T.radius.card
   property real gaugeDiameter: 120
   property bool samplingEnabled: true
@@ -386,7 +387,7 @@ BorderSurface {
         width: batterySummary.width
         text: root.profileError
         textFormat: Text.PlainText
-        color: Color.urgent
+        color: Commons.Color.urgent
         font.family: Style.font.family
         font.pixelSize: T.type.caption
         horizontalAlignment: Text.AlignHCenter
@@ -477,7 +478,7 @@ BorderSurface {
       visible: root.profileError !== "" && !root.compactLayout
       textFormat: Text.PlainText
       text: root.profileError
-      color: Color.urgent
+      color: Commons.Color.urgent
       font.family: Style.font.family
       font.pixelSize: T.type.caption
       horizontalAlignment: Text.AlignHCenter
