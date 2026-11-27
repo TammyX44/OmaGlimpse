@@ -132,7 +132,7 @@ Each card's expanded settings have independent **Card Width** and **Card Height*
 
 In edit mode you can also drag a card's edges and corners to resize it. A badge shows the size as you drag, sizes snap to a 10 px step and to nearby cards' widths and heights, and growth stops at the screen edge, at the card's limits and at neighbouring cards. Hold **Alt** to turn snapping off, and double-click an edge or corner to return that side to Auto. Each resize is one undo step.
 
-Shorter cards use compact layouts: artwork and gauges stay proportional, media controls reflow, battery details sit beside the gauge, and network rates switch to a numeric view while the optional history graph stays visible. Process and disk lists scroll beneath fixed headings instead of growing the card. Only a small readability minimum is enforced (80 to 110 px for the default cards, depending on content), and text and controls are never stretched. Height changes are part of Undo, named layouts and monitor layouts. Older saved layouts restore Auto height.
+Shorter cards use compact layouts: artwork and gauges stay proportional, media controls reflow, battery details sit beside the gauge, and network rates switch to a numeric view while the optional history graph stays visible. Process and disk lists scroll beneath fixed headings instead of growing the card. Only a small readability minimum is enforced (80 to 110 px for the default cards, depending on content), and text and controls are never stretched. System Monitor, Battery and Network Speed rings do grow into a card made larger than its Auto size, up to twice the Gauge Diameter setting (240 px at most), so a layout that already saved a wider Card Width now shows bigger rings and a taller Auto height. Height changes are part of Undo, named layouts and monitor layouts. Older saved layouts restore Auto height.
 
 </details>
 
@@ -249,6 +249,7 @@ sh tests/run-sizing-qml-tests.sh
 LIST_CARD_QML_TESTS=1 node --test tests/list-card-resizing.test.cjs
 node --test tests/media-resizing.test.cjs
 GAUGE_QML_TESTS=1 node --test tests/gauge-breakpoints.test.cjs
+RING_QML_TESTS=1 node --test tests/ring-scaling.test.cjs
 ```
 
 The QML checks need an installed Omarchy shell, Quickshell and QtTest. Set `OMARCHY_SHELL_DIR` if the shell is not at `/usr/share/omarchy/shell`. They use temporary settings and simulated Intel, NVIDIA and AMD telemetry, and they leave your desktop settings untouched.

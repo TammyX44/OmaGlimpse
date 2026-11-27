@@ -41,6 +41,13 @@ BorderSurface {
   readonly property bool profilesVisible: root.showProfiles && root.profiles.length > 0
   readonly property real preferredGaugeDiameter: Math.min(root.widgetGaugeDiameter,
     Math.max(60, root.width - 32))
+  readonly property real autoCardWidth: Math.max(260, root.widgetGaugeDiameter + 48)
+  // The ring a manual width allows: every pixel of width beyond the Auto width
+  // grows the ring, up to Sizing.ringCap. Auto width and narrower cards keep
+  // the preferred ring.
+  readonly property real grownGaugeDiameter: root.widgetCardWidth <= 0 ? root.preferredGaugeDiameter
+    : Math.max(root.preferredGaugeDiameter, Sizing.ringDiameter(root.widgetGaugeDiameter,
+      root.widgetCardWidth - 48, root.autoCardWidth - 48, 0))
   // Only stack the label/status/pills once the full preferred ring fits too.
   // These footprints never depend on compact content or the card's height.
   readonly property real fullLayoutOverhead: 32 + 5 + Math.ceil(batteryFont.height) + 10 + 16
@@ -50,20 +57,20 @@ BorderSurface {
     && root.requestedHeight < root.preferredGaugeDiameter + root.fullLayoutOverhead
   readonly property real minimumCardHeight: 80
   readonly property real effectiveGaugeDiameter: root.requestedHeight > 0
-    ? Math.min(root.preferredGaugeDiameter,
+    ? Math.min(root.compactLayout ? root.preferredGaugeDiameter : root.grownGaugeDiameter,
       // Leave readable space beside the ring for status and any profile error.
-      root.compactLayout ? Math.max(34, root.width - 104) : root.preferredGaugeDiameter,
+      root.compactLayout ? Math.max(34, root.width - 104) : root.grownGaugeDiameter,
       Math.max(root.compactLayout ? 34 : 60,
         root.requestedHeight - (root.compactLayout ? root.compactLayoutOverhead : root.fullLayoutOverhead)))
-    : root.preferredGaugeDiameter
+    : root.grownGaugeDiameter
 
   color: root.cardColor
   borderSpec: Border.surfaceSpec("widget", "border", root.borderColor, 1)
   radius: root.cardRadius
   padding: T.padding.cardSmall
 
-  width: widgetCardWidth > 0 ? widgetCardWidth : Math.max(260, root.widgetGaugeDiameter + 48)
-  readonly property real naturalCardHeight: root.preferredGaugeDiameter + root.fullLayoutOverhead
+  width: widgetCardWidth > 0 ? widgetCardWidth : root.autoCardWidth
+  readonly property real naturalCardHeight: root.grownGaugeDiameter + root.fullLayoutOverhead
   height: Sizing.cardHeight(root.widgetCfg.cardHeight, root.naturalCardHeight, root.minimumCardHeight)
   FontMetrics { id: batteryFont; font.family: Style.font.family; font.pixelSize: T.type.label }
 

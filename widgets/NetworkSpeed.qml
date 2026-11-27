@@ -50,6 +50,12 @@ BorderSurface {
     var avail = widgetCardWidth - 40 - 8
     return Math.min(widgetGaugeDiameter, Math.max(40, avail / 2))
   }
+  readonly property real autoCardWidth: Math.max(300, root.widgetGaugeDiameter * 2 + 48)
+  // The ring a manual width allows: each pixel of ring room beyond what the
+  // Auto width gives grows the ring, up to Sizing.ringCap.
+  readonly property real grownGaugeDiameter: widgetCardWidth <= 0 ? widgetGaugeDiameter
+    : Sizing.ringDiameter(widgetGaugeDiameter, (widgetCardWidth - 40 - 8) / 2,
+      (root.autoCardWidth - 40 - 8) / 2, 40)
   // Reserve the ring-mode history footprint even while showing numbers, so
   // revealing the rings at 160px cannot reduce their available diameter.
   readonly property real fullLayoutOverhead: 40 + interfaceHeader.implicitHeight
@@ -59,16 +65,16 @@ BorderSurface {
     + (root.showHistory ? 24 : 0) + (root.showHistory ? 2 : 1) * 4
     + Math.ceil(networkFont.height) + 3
   readonly property real effectiveGaugeDiameter: root.requestedHeight > 0
-    ? Math.min(root.baseGaugeDiameter, Math.max(40, root.requestedHeight
-      - (root.compactSizing ? root.compactLayoutOverhead : root.fullLayoutOverhead))) : root.baseGaugeDiameter
+    ? Math.min(root.compactSizing ? root.baseGaugeDiameter : root.grownGaugeDiameter, Math.max(40, root.requestedHeight
+      - (root.compactSizing ? root.compactLayoutOverhead : root.fullLayoutOverhead))) : root.grownGaugeDiameter
 
   color: root.cardColor
   borderSpec: Border.surfaceSpec("widget", "border", root.borderColor, 1)
   radius: root.cardRadius
   padding: root.contentPadding
 
-  width: widgetCardWidth > 0 ? widgetCardWidth : Math.max(300, root.widgetGaugeDiameter * 2 + 48)
-  readonly property real naturalCardHeight: root.baseGaugeDiameter + root.fullLayoutOverhead
+  width: widgetCardWidth > 0 ? widgetCardWidth : root.autoCardWidth
+  readonly property real naturalCardHeight: root.grownGaugeDiameter + root.fullLayoutOverhead
   height: Sizing.cardHeight(root.widgetCfg.cardHeight, root.naturalCardHeight, root.minimumCardHeight)
   FontMetrics { id: networkFont; font.family: Style.font.family; font.pixelSize: T.type.label }
 
@@ -306,7 +312,10 @@ BorderSurface {
       id: historyGraph
       objectName: "networkHistoryGraph"
       visible: root.showHistory
-      width: parent.width
+      // On a manual card the graph spans exactly the two rings; with Auto
+      // width, or while only numbers show, it keeps the full content width.
+      anchors.horizontalCenter: parent.horizontalCenter
+      width: root.widgetCardWidth > 0 && !root.compactNumbers ? Math.min(parent.width, gaugeRow.width) : parent.width
       height: root.compactNumbers ? 16 : root.compactSizing ? 24 : 36
       readonly property var points: root.history
       readonly property real sampleTime: root.historyTime

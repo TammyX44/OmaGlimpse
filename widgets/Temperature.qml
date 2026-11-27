@@ -485,6 +485,10 @@ BorderSurface {
       Sparkline {
         objectName: "temperatureHistoryGraph"
         width: parent.width
+        // A manual height taller than the natural one gives its surplus to the
+        // graph (up to three times its normal height) instead of empty margins.
+        height: T.sparkline.height + (root.requestedHeight > 0
+          ? Math.min(2 * T.sparkline.height, Math.max(0, root.requestedHeight - root.naturalCardHeight)) : 0)
         points: root.history
         now: root.historyTime
         minValue: root.historyRange.min

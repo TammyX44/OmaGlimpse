@@ -62,27 +62,35 @@ BorderSurface {
   // Rendered label rows round up to whole pixels; the graph reserves for that.
   readonly property real ringStackReserve: 8 + Math.ceil(gaugeFont.height) + T.spacing.xs + Math.ceil(gaugeFont.height)
   readonly property int visibleGaugeCount: (root.showCpu ? 1 : 0) + (root.showRam ? 1 : 0) + (root.showGpu ? 1 : 0)
-  readonly property real baseGaugeDiameter: {
-    if (widgetCardWidth <= 0) return widgetGaugeDiameter
-    var avail = widgetCardWidth - 40 - (visibleGaugeCount - 1) * 16
-    return Math.max(40, Math.min(widgetGaugeDiameter, avail / Math.max(1, visibleGaugeCount)))
-  }
+  // Width a ring may take on a manual card; Auto width has no such limit.
+  readonly property real ringWidthRoom: (root.widgetCardWidth - 40 - (root.visibleGaugeCount - 1) * 16)
+    / Math.max(1, root.visibleGaugeCount)
+  // The preferred ring: the configured diameter, shrunk to a narrow card. It
+  // decides the compact layout, so a wider card never tips a height into it.
+  readonly property real baseGaugeDiameter: root.widgetCardWidth <= 0 ? root.widgetGaugeDiameter
+    : Math.max(40, Math.min(root.widgetGaugeDiameter, root.ringWidthRoom))
+  readonly property real autoCardWidth: Math.max(300,
+    root.widgetGaugeDiameter * root.visibleGaugeCount + Math.max(0, root.visibleGaugeCount - 1) * 16 + 40)
+  // The ring the width allows: each pixel of ring room beyond what the Auto
+  // width gives grows the ring, up to Sizing.ringCap. Equals the base otherwise.
+  readonly property real grownGaugeDiameter: root.widgetCardWidth <= 0 ? root.widgetGaugeDiameter
+    : Sizing.ringDiameter(root.widgetGaugeDiameter, root.ringWidthRoom,
+      (root.autoCardWidth - 40 - (root.visibleGaugeCount - 1) * 16) / Math.max(1, root.visibleGaugeCount), 40)
   readonly property real effectiveGaugeDiameter: root.requestedHeight > 0
-    ? Math.max(40, Math.min(root.baseGaugeDiameter,
+    ? Math.max(40, Math.min(root.compactLayout ? root.baseGaugeDiameter : root.grownGaugeDiameter,
       root.requestedHeight - 2 * root.contentPadding - (root.showGpu ? (root.compactLayout ? 52 : 78)
         : 40 + (root.historyVisible ? root.historyBlockHeight : 0))))
-    : root.baseGaugeDiameter
+    : root.grownGaugeDiameter
 
   color: root.cardColor
   borderSpec: Border.surfaceSpec("widget", "border", root.borderColor, 1)
   radius: root.cardRadius
   padding: root.contentPadding
 
-  width: widgetCardWidth > 0 ? widgetCardWidth : Math.max(300,
-    root.widgetGaugeDiameter * root.visibleGaugeCount + Math.max(0, root.visibleGaugeCount - 1) * 16 + 40)
+  width: widgetCardWidth > 0 ? widgetCardWidth : root.autoCardWidth
   readonly property real ringStackWithHistory: root.historyEligible
     ? root.ringStackReserve + root.historyBlockHeight : root.ringStackHeight
-  readonly property real naturalCardHeight: root.visibleGaugeCount === 0 ? 80 : Math.max(80, root.baseGaugeDiameter
+  readonly property real naturalCardHeight: root.visibleGaugeCount === 0 ? 80 : Math.max(80, root.grownGaugeDiameter
     + (root.showGpu ? Math.max(78, root.ringStackWithHistory) : root.ringStackWithHistory) + 40)
   height: Sizing.cardHeight(root.widgetCfg.cardHeight, root.naturalCardHeight, root.minimumCardHeight)
   FontMetrics { id: gaugeFont; font.family: Style.font.family; font.pixelSize: T.type.label }
