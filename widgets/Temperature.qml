@@ -11,6 +11,7 @@ import "../lib/GpuModel.js" as Gpu
 import "../lib/SamplingModel.js" as Sampling
 import "../lib/MetricHistory.js" as History
 import "../lib/WidgetSizing.js" as Sizing
+import "../lib/SizeTier.js" as Tier
 import "../lib/WidgetTokens.js" as T
 import "../components"
 
@@ -43,34 +44,53 @@ BorderSurface {
   readonly property string temperatureUnit: root.widgetCfg.unit === "fahrenheit" ? "fahrenheit" : "celsius"
   readonly property string unitSymbol: root.temperatureUnit === "fahrenheit" ? "°F" : "°C"
   readonly property real requestedHeight: Sizing.requestedHeight(root.widgetCfg.cardHeight)
-  // Under this width the hero reading and the sensor list cannot share a row:
-  // the list drops beneath the reading instead of being cut off.
-  readonly property bool narrowLayout: root.width < 190
-  readonly property real minimumCardHeight: root.narrowLayout
-    ? 2 * T.padding.compact + heroColumn.implicitHeight + sensorColumn.implicitHeight + T.spacing.sm : 80
-  // The one-minute trend sits under the readings. Auto height grows to fit it;
-  // a manual height shows it only when the whole block fits, so shorter cards
-  // keep today's layout instead of squeezing the graph.
-  readonly property real historyBlockHeight: T.spacing.sm + T.sparkline.height + T.spacing.xxs + Math.ceil(captionFont.height)
-  readonly property bool historyVisible: root.showHistory
-    && (root.requestedHeight === 0 || root.requestedHeight >= root.naturalCardHeight)
-  readonly property bool shortLayout: !root.narrowLayout && root.requestedHeight > 0 && root.requestedHeight < 100
-  readonly property bool compactLayout: root.width <= 240 || root.shortLayout
-  readonly property int contentSpacing: root.compactLayout ? T.spacing.sm : T.spacing.lg
-  readonly property int contentPadding: root.shortLayout || root.narrowLayout ? T.padding.compact : T.padding.cardSmall
-  readonly property int heroFontSize: root.shortLayout ? T.type.heroShort : root.compactLayout ? T.type.heroCompact : T.type.hero
-  readonly property int detailFontSize: root.compactLayout ? T.type.body : T.type.title
-
   readonly property real widgetCardWidth: Number(root.widgetCfg.cardWidth) || 0
   readonly property real widgetGaugeDiameter: Number(root.widgetCfg.gaugeDiameter) || root.gaugeDiameter
+  // Set by Widgets.qml: how many times larger than this layout the card is drawn.
+  property real contentScale: 1
+
+  // --- Size response (see lib/SizeTier.js and README "How cards respond to size") ---
+  readonly property bool cpuRowShown: root.sensorList.indexOf("cpu") !== -1 && root.cpuAvailable
+  readonly property bool gpuRowShown: root.sensorList.indexOf("gpu") !== -1 && root.gpuAvailable
+  readonly property bool fanRowShown: root.showFan && root.fanRpm >= 0
+  readonly property int sensorRows: (root.cpuRowShown ? 1 : 0) + (root.gpuRowShown ? 1 : 0) + (root.fanRowShown ? 1 : 0)
+  readonly property real padX: Tier.padX(root.width)
+  readonly property real padY: Tier.padY(root.height)
+  readonly property real innerWidth: Math.max(0, root.width - 2 * root.padX)
+  readonly property real innerHeight: Math.max(0, root.height - 2 * root.padY)
+  // Auto height keeps the classic size (u = 1); a manual box scales to fill.
+  readonly property var pack: Tier.tempPack({ width: root.innerWidth, height: root.innerHeight,
+    sensors: root.sensorRows, trend: root.showHistory, maxScale: root.requestedHeight <= 0 ? 1 : Infinity,
+    // Auto height keeps the normal graph; a manual box gives it the spare room.
+    trendMax: root.requestedHeight <= 0 ? T.sparkline.height + T.spacing.xxs + Math.ceil(captionFont.height) : Infinity })
+  readonly property string tier: root.pack.mode
+  readonly property real u: root.pack.u
+  readonly property bool narrowLayout: root.tier === "column"
+  readonly property bool shortLayout: root.tier === "line"
+  readonly property bool compactLayout: root.tier !== "split"
+  readonly property bool historyVisible: root.pack.trend
+  readonly property int heroFontSize: Math.round((root.shortLayout ? 28 : T.type.hero) * root.u)
+  readonly property real detailFontSize: Math.max(Tier.minFont, Math.round(T.type.title * root.u * 2) / 2)
+  readonly property real statusFontSize: Math.max(Tier.minFont, Math.round(T.type.label * root.u * 2) / 2)
+  readonly property real unitFontSize: Math.max(Tier.minFont, Math.round((root.shortLayout ? 14 : 16) * root.u))
+  readonly property real captionFontSize: Math.max(Tier.minFont, Math.round(T.type.caption * Math.min(1.6, Math.max(1, root.u)) * 2) / 2)
+  readonly property real captionHeight: Math.ceil(root.captionFontSize * 1.4)
+  readonly property real minimumCardHeight: Sizing.minCardHeight
+  readonly property real minimumCardWidth: Sizing.minCardWidth
+  // Block geometry (see SizeTier.tempPack): base sizes times u.
+  readonly property real blockWidth: root.pack.blockWidth
+  readonly property real blockHeight: root.pack.blockHeight
+  readonly property real trendHeight: root.pack.trendHeight
+  readonly property real contentHeight: root.blockHeight + (root.historyVisible ? 8 + root.trendHeight : 0)
 
   color: root.cardColor
-  borderSpec: Border.surfaceSpec("widget", "border", root.borderColor, 1)
-  radius: root.cardRadius
-  padding: root.contentPadding
+  borderSpec: Tier.scaledBorder(Border.surfaceSpec("widget", "border", root.borderColor, 1), root.contentScale)
+  radius: root.cardRadius / Math.max(1, root.contentScale)
 
   width: widgetCardWidth > 0 ? widgetCardWidth : 240
-  readonly property real naturalCardHeight: (root.narrowLayout ? root.minimumCardHeight : 110) + (root.showHistory ? root.historyBlockHeight : 0)
+  // Auto height: the classic 110 px block plus the trend, as always.
+  readonly property real historyBlockHeight: T.spacing.sm + T.sparkline.height + T.spacing.xxs + Math.ceil(captionFont.height)
+  readonly property real naturalCardHeight: 110 + (root.showHistory ? root.historyBlockHeight : 0)
   FontMetrics { id: captionFont; font.family: Style.font.family; font.pixelSize: T.type.caption }
   height: Sizing.cardHeight(root.widgetCfg.cardHeight, root.naturalCardHeight, root.minimumCardHeight)
 
@@ -327,30 +347,43 @@ BorderSurface {
     }
   }
 
-  // Layout: large temp + status on left | divider | sensor rows on right
-  Column {
+  // Layout (see SizeTier.tempPack): the reading block, then the trend under it,
+  // centred together in the card.
+  Item {
     id: content
     objectName: "widgetSizingContent"
-    anchors.centerIn: parent
-    width: root.width - 2 * root.contentPadding
-    spacing: T.spacing.sm
+    x: root.padX + (root.innerWidth - width) / 2
+    y: root.padY + (root.innerHeight - height) / 2
+    width: Math.min(root.innerWidth, Math.max(root.blockWidth, root.historyVisible ? root.innerWidth : 0))
+    height: Math.min(root.innerHeight, root.contentHeight)
 
-    Grid {
-      id: sensorRow
-      width: parent.width
-      columns: root.narrowLayout ? 1 : 3
-      horizontalItemAlignment: Grid.AlignHCenter
-      verticalItemAlignment: Grid.AlignVCenter
-      spacing: root.narrowLayout ? T.spacing.sm : root.contentSpacing
+    Item {
+      id: block
+      x: (content.width - width) / 2
+      width: root.blockWidth
+      height: root.blockHeight
 
-      // --- Left: hero temp + status ---
-      Column {
+      // Reading column (split/column) or the whole line (line).
+      readonly property real heroColumnWidth: root.tier === "split" ? width * Tier.tempBase.hero / Tier.tempSplitWidth
+        : root.tier === "column" ? width : 110 * root.u
+      readonly property real listStart: root.tier === "split"
+        ? heroColumnWidth + (2 * Tier.tempBase.gap + 1) / Tier.tempSplitWidth * width
+        : heroColumnWidth + 12 * root.u
+      readonly property real listWidth: root.tier === "column" ? Math.min(width, 100 * root.u)
+        : Math.max(0, width - listStart)
+      readonly property real listX: root.tier === "column" ? (width - listWidth) / 2 : listStart
+      readonly property real listHeight: root.tier === "line" ? 18 * root.u
+        : root.sensorRows * 18 * root.u + Math.max(0, root.sensorRows - 1) * 8 * root.u
+      readonly property real heroBlockHeight: root.tier === "line" ? height : 63 * root.u
+      readonly property real heroY: root.tier === "column" ? 0 : (height - heroBlockHeight) / 2
+
+      // --- Hero reading + status ---
+      Item {
         id: heroColumn
-        width: root.narrowLayout ? Math.min(sensorRow.width, 120) : (sensorRow.width - 1 - 2 * sensorRow.spacing) * 0.44
-        spacing: T.spacing.xs
+        y: block.heroY
+        width: block.heroColumnWidth
+        height: block.heroBlockHeight
 
-        // The reading and its unit sit together under the status word, however
-        // wide the card is, instead of hugging the divider.
         TextMetrics {
           id: heroMetrics
           font.family: Style.font.family
@@ -358,154 +391,130 @@ BorderSurface {
           font.weight: T.weight.semibold
           text: heroValue.text
         }
-        Row {
-          width: Math.min(parent.width, Math.ceil(heroMetrics.advanceWidth) + 2
-            + (unitLabel.visible ? unitLabel.implicitWidth + T.spacing.xxs : 0))
-          spacing: T.spacing.xxs
-          anchors.horizontalCenter: parent.horizontalCenter
-
-          Text {
-            id: heroValue
-            width: parent.width - (unitLabel.visible ? unitLabel.implicitWidth + parent.spacing : 0)
-            height: root.heroFontSize * 1.3
-            textFormat: Text.PlainText
-            text: root.hottestSensor ? root.formatTemp(root.animatedHottestTemp) : "—"
-            Accessible.role: Accessible.StaticText
-            Accessible.name: root.hottestSensor ? "Hottest temperature " + root.formatTemp(root.hottestTemp) + root.unitSymbol : "Temperature unavailable"
-            color: root.textColor
-            font.family: Style.font.family
-            font.pixelSize: root.heroFontSize
-            fontSizeMode: Text.Fit
-            minimumPixelSize: 20
-            horizontalAlignment: Text.AlignRight
-            font.weight: T.weight.semibold
-          }
-
-          Text {
-            id: unitLabel
-            visible: root.hottestSensor !== ""
-            textFormat: Text.PlainText
-            text: root.unitSymbol
-            color: Theme.resolveMutedColor(root.textColor)
-            font.family: Style.font.family
-            font.pixelSize: root.compactLayout ? T.type.unitCompact : T.type.unit
-            font.weight: T.weight.medium
-            anchors.top: heroValue.top
-            anchors.topMargin: root.compactLayout ? T.spacing.xs : 5
-          }
-        }
-
+        readonly property real unitWidth: unitLabel.visible ? unitLabel.implicitWidth + T.spacing.xxs * root.u : 0
+        // Reading and unit together (centred), status under them; on a line
+        // the status sits after them.
+        readonly property real readingWidth: Math.min(root.shortLayout ? width * 0.62 : width,
+          Math.ceil(heroMetrics.advanceWidth) + 2 + unitWidth)
         Text {
+          id: heroValue
+          x: root.shortLayout ? 0 : (heroColumn.width - heroColumn.readingWidth) / 2
+          y: root.shortLayout ? (heroColumn.height - height) / 2 : 0
+          width: heroColumn.readingWidth - heroColumn.unitWidth
+          height: root.heroFontSize * 1.2
+          textFormat: Text.PlainText
+          text: root.hottestSensor ? root.formatTemp(root.animatedHottestTemp) : "—"
+          Accessible.role: Accessible.StaticText
+          Accessible.name: root.hottestSensor ? "Hottest temperature " + root.formatTemp(root.hottestTemp) + root.unitSymbol : "Temperature unavailable"
+          color: root.textColor
+          font.family: Style.font.family
+          font.pixelSize: root.heroFontSize
+          fontSizeMode: Text.HorizontalFit
+          minimumPixelSize: Math.max(Tier.minFont, Math.round(root.heroFontSize * 0.6))
+          horizontalAlignment: Text.AlignRight
+          verticalAlignment: Text.AlignVCenter
+          font.weight: T.weight.semibold
+        }
+        Text {
+          id: unitLabel
+          visible: root.hottestSensor !== ""
+          x: heroValue.x + heroValue.width + T.spacing.xxs * root.u
+          y: heroValue.y + (root.compactLayout ? 4 : 5) * root.u * (root.shortLayout ? 0.8 : 1)
+          textFormat: Text.PlainText
+          text: root.unitSymbol
+          color: Theme.resolveMutedColor(root.textColor)
+          font.family: Style.font.family
+          font.pixelSize: root.unitFontSize
+          font.weight: T.weight.medium
+        }
+        Text {
+          id: statusWord
+          x: root.shortLayout ? heroColumn.readingWidth + 6 * root.u : 0
+          y: root.shortLayout ? (heroColumn.height - height) / 2 : heroValue.height + 4 * root.u
+          width: root.shortLayout ? Math.max(0, heroColumn.width - x) : heroColumn.width
+          horizontalAlignment: root.shortLayout ? Text.AlignLeft : Text.AlignHCenter
+          elide: Text.ElideRight
           textFormat: Text.PlainText
           text: root.hottestSensor ? root.tempStatus : "NO DATA"
           color: root.tempColor
           font.family: Style.font.family
-          font.pixelSize: T.type.label
+          font.pixelSize: root.statusFontSize
           font.weight: T.weight.medium
-          font.letterSpacing: root.compactLayout ? T.tracking.tight : T.tracking.wide
-          anchors.horizontalCenter: parent.horizontalCenter
+          font.letterSpacing: (root.compactLayout ? T.tracking.tight : T.tracking.wide) * Math.max(1, root.u)
           Behavior on color { ColorAnimation { duration: 300 } }
         }
       }
 
-      // --- Vertical divider ---
+      // --- Vertical divider (split) ---
       Rectangle {
-        visible: !root.narrowLayout
+        visible: root.tier === "split" && root.pack.sensorsShown
+        x: block.heroColumnWidth + Tier.tempBase.gap / Tier.tempSplitWidth * block.width
+        y: (block.height - height) / 2
         width: 1
-        height: root.shortLayout ? 54 : root.compactLayout ? 62 : 70
+        height: Math.min(block.height, 70 * root.u)
         color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.14)
       }
 
-      // --- Right: sensor rows with color dots ---
-      Column {
+      // --- Sensor rows with colour dots: a column, or a row on a line ---
+      Grid {
         id: sensorColumn
-        width: root.narrowLayout ? Math.min(sensorRow.width, 140) : sensorRow.width - heroColumn.width - 1 - 2 * sensorRow.spacing
-        spacing: root.shortLayout ? T.spacing.xs : T.spacing.sm
+        visible: root.pack.sensorsShown && root.sensorRows > 0
+        x: block.listX
+        y: root.tier === "column" ? block.heroBlockHeight + 10 * root.u : (block.height - height) / 2
+        width: block.listWidth
+        columns: root.tier === "line" ? root.sensorRows : 1
+        rowSpacing: 8 * root.u
+        columnSpacing: 0
 
-        // CPU row
-        Row {
-          width: parent.width
-          spacing: root.compactLayout ? T.spacing.xs : T.spacing.sm
-          visible: root.sensorList.indexOf("cpu") !== -1 && root.cpuAvailable
-          Rectangle {
-            width: 6; height: 6; radius: 3
-            color: Theme.resolveTempColor(root.getTemp("CPU"))
-            anchors.verticalCenter: parent.verticalCenter
-            Behavior on color { ColorAnimation { duration: 300 } }
-          }
-          Text {
-            width: parent.width - 6 - parent.spacing
-            elide: Text.ElideRight
-            textFormat: Text.PlainText
-            text: "CPU  " + root.formatTemp(root.getTemp("CPU")) + root.unitSymbol
-            color: root.textColor
-            font.family: Style.font.family
-            font.pixelSize: root.detailFontSize
-            font.weight: T.weight.medium
-          }
-        }
-
-        // GPU row
-        Row {
-          width: parent.width
-          spacing: root.compactLayout ? T.spacing.xs : T.spacing.sm
-          visible: root.sensorList.indexOf("gpu") !== -1 && root.gpuAvailable
-          Rectangle {
-            width: 6; height: 6; radius: 3
-            color: Theme.resolveTempColor(root.getTemp("GPU"))
-            anchors.verticalCenter: parent.verticalCenter
-            Behavior on color { ColorAnimation { duration: 300 } }
-          }
-          Text {
-            width: parent.width - 6 - parent.spacing
-            elide: Text.ElideRight
-            textFormat: Text.PlainText
-            text: "GPU  " + root.formatTemp(root.getTemp("GPU")) + root.unitSymbol
-            color: root.textColor
-            font.family: Style.font.family
-            font.pixelSize: root.detailFontSize
-            font.weight: T.weight.medium
-          }
-        }
-
-        // Fan row
-        Row {
-          width: parent.width
-          spacing: root.compactLayout ? T.spacing.xs : T.spacing.sm
-          visible: root.showFan && root.fanRpm >= 0
-          Rectangle {
-            width: 6; height: 6; radius: 3
-            color: Theme.resolveMutedColor(root.textColor)
-            anchors.verticalCenter: parent.verticalCenter
-          }
-          Text {
-            width: parent.width - 6 - parent.spacing
-            elide: Text.ElideRight
-            textFormat: Text.PlainText
-            text: root.fanRpm >= 1000 ? "FAN  " + (root.fanRpm / 1000).toFixed(1) + "k" : "FAN  " + root.fanRpm
-            color: root.textColor
-            font.family: Style.font.family
-            font.pixelSize: root.detailFontSize
-            font.weight: T.weight.medium
+        Repeater {
+          model: [
+            { show: root.cpuRowShown, text: "CPU  " + root.formatTemp(root.getTemp("CPU")) + root.unitSymbol,
+              dot: Theme.resolveTempColor(root.getTemp("CPU")) },
+            { show: root.gpuRowShown, text: "GPU  " + root.formatTemp(root.getTemp("GPU")) + root.unitSymbol,
+              dot: Theme.resolveTempColor(root.getTemp("GPU")) },
+            { show: root.fanRowShown, text: root.fanRpm >= 1000 ? "FAN  " + (root.fanRpm / 1000).toFixed(1) + "k" : "FAN  " + root.fanRpm,
+              dot: Theme.resolveMutedColor(root.textColor) }
+          ].filter(function(m) { return m.show })
+          Item {
+            required property var modelData
+            width: root.tier === "line" ? sensorColumn.width / Math.max(1, root.sensorRows) : sensorColumn.width
+            height: 18 * root.u
+            Rectangle {
+              width: 6 * root.u; height: width; radius: width / 2
+              anchors.verticalCenter: parent.verticalCenter
+              color: parent.modelData.dot
+              Behavior on color { ColorAnimation { duration: 300 } }
+            }
+            Text {
+              x: 6 * root.u + (root.compactLayout ? T.spacing.xs : T.spacing.sm) * root.u
+              width: Math.max(0, parent.width - x - (root.tier === "line" ? 6 * root.u : 0))
+              anchors.verticalCenter: parent.verticalCenter
+              elide: Text.ElideRight
+              textFormat: Text.PlainText
+              text: parent.modelData.text
+              color: root.textColor
+              font.family: Style.font.family
+              font.pixelSize: root.detailFontSize
+              font.weight: T.weight.medium
+            }
           }
         }
       }
     }
 
-    // --- One-minute trend of the hottest sensor ---
-    Column {
+    // --- One-minute trend of the hottest sensor: takes the spare height ---
+    Item {
       objectName: "temperatureHistory"
       visible: root.historyVisible
-      width: parent.width
-      spacing: T.spacing.xxs
+      y: root.blockHeight + 8
+      width: content.width
+      height: root.trendHeight
 
       Sparkline {
         objectName: "temperatureHistoryGraph"
         width: parent.width
-        // A manual height taller than the natural one gives its surplus to the
-        // graph (up to three times its normal height) instead of empty margins.
-        height: T.sparkline.height + (root.requestedHeight > 0
-          ? Math.min(2 * T.sparkline.height, Math.max(0, root.requestedHeight - root.naturalCardHeight)) : 0)
+        height: Math.max(T.sparkline.height, parent.height - root.captionHeight - T.spacing.xxs)
+        renderScale: root.contentScale
         points: root.history
         now: root.historyTime
         minValue: root.historyRange.min
@@ -518,26 +527,29 @@ BorderSurface {
       }
 
       Item {
+        y: parent.height - height
         width: parent.width
-        height: Math.ceil(captionFont.height)
+        height: root.captionHeight
 
         Text {
           objectName: "temperatureHistorySpan"
           anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: "last " + Math.round(History.windowMs / 1000) + " s"
           color: Theme.resolveMutedColor(root.textColor)
           font.family: Style.font.family
-          font.pixelSize: T.type.caption
+          font.pixelSize: root.captionFontSize
         }
         Text {
           objectName: "temperatureHistoryRange"
           anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: root.historyRangeText
           color: Theme.resolveMutedColor(root.textColor)
           font.family: Style.font.family
-          font.pixelSize: T.type.caption
+          font.pixelSize: root.captionFontSize
         }
       }
     }

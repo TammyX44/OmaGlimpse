@@ -275,14 +275,16 @@ ShellRoot {
         var graph = findChild(temperature, "temperatureHistoryGraph")
         compare(graph.height, 24, "Auto height keeps the normal graph")
         var natural = temperature.naturalCardHeight
-        configure(temperature, {cardWidth: 480, cardHeight: natural})
-        compare(graph.height, 24)
-        configure(temperature, {cardWidth: 480, cardHeight: natural + 20})
-        compare(graph.height, 44)
-        fits(temperature)
-        configure(temperature, {cardWidth: 480, cardHeight: 400})
-        compare(graph.height, 72, "graph stops at three times its height")
-        fits(temperature)
+        // A taller manual card gives the graph more height, never less.
+        var previous = 0
+        for (var h of [natural, natural + 20, natural + 60, 300, 400]) {
+          configure(temperature, {cardWidth: 480, cardHeight: Math.round(h)})
+          verify(temperature.historyVisible, "graph at " + h)
+          verify(graph.height + 0.01 >= previous, "graph shrank at " + h)
+          previous = graph.height
+          fits(temperature)
+        }
+        verify(previous > 60, "a tall card has a tall graph")
         configure(temperature, {cardWidth: 480, cardHeight: 90})
         compare(temperature.historyVisible, false)
         fits(temperature)

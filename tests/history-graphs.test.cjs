@@ -300,19 +300,19 @@ ShellRoot {
         var graphBlock = findChild(temp, "temperatureHistory")
         var withHistory = temp.naturalCardHeight
         eq(temp.height, withHistory)
-        eq(graphBlock.visible, true)
+        eq(graphBlock.visible, true, "temp check 1")
         var content = findChild(temp, "widgetSizingContent")
-        ok(content.height + 2 * temp.contentPadding <= temp.height + 1)
+        ok(content.height + 2 * temp.padY <= temp.height + 1)
         var point = temp.mapFromItem(graphBlock, 0, graphBlock.height)
-        ok(point.y <= temp.height - temp.contentPadding + 0.5)
+        ok(point.y <= temp.height - temp.padY + 0.5)
         temp.config = {widgets: {temperature: {refreshInterval: 30000, sensors: ["cpu"], showFan: false, cardHeight: 110}}}
-        eq(graphBlock.visible, false)
+        eq(graphBlock.visible, false, "temp check 2")
         eq(temp.height, 110)
         temp.config = {widgets: {temperature: {refreshInterval: 30000, sensors: ["cpu"], showFan: false, cardHeight: 200}}}
-        eq(graphBlock.visible, true)
+        eq(graphBlock.visible, true, "temp check 3")
         eq(temp.height, 200)
         temp.config = {widgets: {temperature: {refreshInterval: 30000, sensors: ["cpu"], showFan: false, showHistory: false}}}
-        eq(graphBlock.visible, false)
+        eq(graphBlock.visible, false, "temp check 4")
         eq(temp.naturalCardHeight, 110)
         eq(temp.height, 110)
       }
