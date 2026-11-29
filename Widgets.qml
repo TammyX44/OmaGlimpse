@@ -9,6 +9,7 @@ import "lib/WidgetConfig.js" as Config
 import "lib/WidgetTheme.js" as Theme
 import "lib/WidgetLayout.js" as Layout
 import "lib/WidgetResize.js" as Resize
+import "lib/SizeTier.js" as Tier
 import "lib/WidgetSizing.js" as Sizing
 import "lib/LayoutProfiles.js" as Profiles
 import "lib/WorkspaceRules.js" as Workspaces
@@ -1259,22 +1260,24 @@ PanelWindow {
   Component.onCompleted: configFile.reload()
   Component.onDestruction: root.finishPendingSave()
 
-  // Content zoom (see WidgetSizing.zoomFor). A card with both sizes set and
-  // larger than the virtual layout size is laid out at that virtual size and
-  // magnified; the widget only ever sees the virtual config.
+  // Content scale (see SizeTier.contentScale). A card with both sizes set and
+  // larger than its design size in both directions is laid out at a virtual
+  // size and drawn larger; the widget only ever sees the virtual config.
   function zoomFor(widgetId, cfg) {
     var entry = cfg && cfg.widgets ? cfg.widgets[widgetId] : null
     if (!entry) return 1
-    return Sizing.zoomFor(Number(entry.cardWidth), Number(entry.cardHeight))
+    return Tier.contentScale(widgetId, Number(entry.cardWidth), Number(entry.cardHeight)).scale
   }
   function zoomedConfig(widgetId, cfg) {
-    var z = root.zoomFor(widgetId, cfg)
-    if (z === 1) return cfg
+    var entry = cfg && cfg.widgets ? cfg.widgets[widgetId] : null
+    if (!entry) return cfg
+    var v = Tier.contentScale(widgetId, Number(entry.cardWidth), Number(entry.cardHeight))
+    if (v.scale === 1) return cfg
     var c = shallowClone(cfg)
     c.widgets = shallowClone(c.widgets)
     c.widgets[widgetId] = shallowClone(c.widgets[widgetId])
-    c.widgets[widgetId].cardWidth = Number(c.widgets[widgetId].cardWidth) / z
-    c.widgets[widgetId].cardHeight = Number(c.widgets[widgetId].cardHeight) / z
+    c.widgets[widgetId].cardWidth = v.width
+    c.widgets[widgetId].cardHeight = v.height
     return c
   }
 
@@ -1483,6 +1486,12 @@ PanelWindow {
         onLoaded: root.applyWidgetProps(item, card.widgetId)
       }
       Binding { target: cardLoader.item; property: "scale"; value: card.zoom; when: cardLoader.item !== null }
+      // Widgets keep their corner radius, border and graph resolution right
+      // on screen when drawn larger (see SizeTier.scaledBorder).
+      Binding {
+        target: cardLoader.item; property: "contentScale"; value: card.zoom
+        when: cardLoader.item !== null && ("contentScale" in cardLoader.item)
+      }
 
       // --- Resize ---
       // Pointer travel arrives from the handles as a delta. Each step is turned

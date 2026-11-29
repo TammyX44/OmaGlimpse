@@ -23,7 +23,8 @@ Item {
   property color textColor: Commons.Color.foreground
   property color subTextColor: Qt.rgba(textColor.r, textColor.g, textColor.b, 0.60)
   property real diameter: 100
-  property real arcWidth: 4          // configurable stroke thickness
+  // Stroke thickness: 4 px on the classic 110-px ring, in proportion above.
+  property real arcWidth: Math.max(3, Math.round(diameter * 0.036 * 2) / 2)
   property bool showTicks: false     // draw 4 tick marks at 0/25/50/75%
   property color glowColor: "transparent" // subtle glow behind progress arc
   property color labelColor: textColor    // override label color (e.g. semantic)
@@ -33,6 +34,14 @@ Item {
   // sweeps. Every animated frame redraws the whole layer-shell window.
   property real animateThreshold: 8
   property bool showLabel: true
+  // Label and detail text grow with a large ring (see SizeTier.fluidFont).
+  property real textScale: 1
+  // "below" (default), "right" (label column beside the ring) or "none".
+  property string labelPlacement: "below"
+  // Width of the label column when labelPlacement is "right".
+  property real labelWidth: 80
+  readonly property bool labelsBeside: gauge.labelPlacement === "right"
+  readonly property bool labelsShown: gauge.labelPlacement !== "none"
 
   // What is drawn: follows `value`, either snapping or sweeping (see onValueChanged).
   property real displayedValue: 0
@@ -42,9 +51,10 @@ Item {
   readonly property real startAngle: 270
   readonly property real sweepAngle: 360
 
-  width: diameter
-  height: diameter + (showLabel ? labelSpacing + gaugeLabel.implicitHeight : 0)
-    + (subLabel !== "" ? T.spacing.xs + gaugeDetail.implicitHeight : 0)
+  width: gauge.labelsBeside ? diameter + 8 * gauge.textScale + gauge.labelWidth : diameter
+  height: gauge.labelsBeside || !gauge.labelsShown ? diameter
+    : diameter + (showLabel ? labelSpacing + gaugeLabel.implicitHeight : 0)
+      + (subLabel !== "" ? T.spacing.xs * gauge.textScale + gaugeDetail.implicitHeight : 0)
 
   NumberAnimation {
     id: sweep
@@ -75,7 +85,7 @@ Item {
     width: gauge.diameter
     height: gauge.diameter
     preferredRendererType: Shape.CurveRenderer
-    anchors.horizontalCenter: parent.horizontalCenter
+    x: gauge.labelsBeside ? 0 : (gauge.width - width) / 2
 
     // Track: full circle, dim
     ShapePath {
@@ -169,39 +179,37 @@ Item {
   // Label below the gauge — small, bold, letter-spaced
   Text {
     id: gaugeLabel
-    visible: gauge.showLabel
-    width: gauge.width
-    horizontalAlignment: Text.AlignHCenter
+    visible: gauge.showLabel && gauge.labelsShown
+    x: gauge.labelsBeside ? gauge.diameter + 8 * gauge.textScale : 0
+    y: gauge.labelsBeside ? (gauge.diameter - height - (gaugeDetail.visible ? T.spacing.xs * gauge.textScale
+      + gaugeDetail.height : 0)) / 2 : gauge.diameter + gauge.labelSpacing
+    width: gauge.labelsBeside ? gauge.labelWidth : gauge.width
+    horizontalAlignment: gauge.labelsBeside ? Text.AlignLeft : Text.AlignHCenter
     elide: Text.ElideRight
-    anchors.top: shape.bottom
-    anchors.topMargin: gauge.labelSpacing
-    anchors.horizontalCenter: shape.horizontalCenter
     textFormat: Text.PlainText
     text: gauge.label
     color: gauge.labelColor
     font.family: Style.font.family
-    font.pixelSize: T.type.label
+    font.pixelSize: T.type.label * gauge.textScale
     font.weight: T.weight.medium
-    font.letterSpacing: T.tracking.wide
+    font.letterSpacing: T.tracking.wide * gauge.textScale
   }
 
   // Sub-label (optional details) — very small, muted but readable
   Text {
     id: gaugeDetail
-    width: gauge.width
-    horizontalAlignment: Text.AlignHCenter
+    x: gaugeLabel.x
+    y: gauge.showLabel ? gaugeLabel.y + gaugeLabel.height + T.spacing.xs * gauge.textScale
+      : gauge.labelsBeside ? (gauge.diameter - height) / 2 : gauge.diameter + T.spacing.xs * gauge.textScale
+    width: gaugeLabel.width
+    horizontalAlignment: gaugeLabel.horizontalAlignment
     elide: Text.ElideRight
-    fontSizeMode: Text.Fit
-    minimumPixelSize: 7
     maximumLineCount: 1
-    visible: gauge.subLabel !== ""
-    anchors.top: gauge.showLabel ? gaugeLabel.bottom : shape.bottom
-    anchors.topMargin: T.spacing.xs
-    anchors.horizontalCenter: shape.horizontalCenter
+    visible: gauge.subLabel !== "" && gauge.labelsShown
     textFormat: Text.PlainText
     text: gauge.subLabel
     color: gauge.subTextColor
     font.family: Style.font.family
-    font.pixelSize: T.type.caption
+    font.pixelSize: T.type.caption * gauge.textScale
   }
 }

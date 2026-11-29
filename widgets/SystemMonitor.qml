@@ -10,6 +10,7 @@ import "../lib/WidgetTheme.js" as Theme
 import "../lib/SamplingModel.js" as Sampling
 import "../lib/MetricHistory.js" as History
 import "../lib/WidgetSizing.js" as Sizing
+import "../lib/SizeTier.js" as Tier
 import "../lib/WidgetTokens.js" as T
 import "../components"
 
@@ -44,80 +45,72 @@ BorderSurface {
   readonly property real widgetGaugeDiameter: Number(root.widgetCfg.gaugeDiameter) || root.gaugeDiameter
   readonly property real widgetCardWidth: Number(root.widgetCfg.cardWidth) || 0
   readonly property real requestedHeight: Sizing.requestedHeight(root.widgetCfg.cardHeight)
-  // Compact only when the preferred rings plus full labels cannot fit. A fixed
-  // height breakpoint made a taller card suddenly halve its ring diameter.
-  readonly property real fullLayoutHeight: root.baseGaugeDiameter + 40
-    + (root.showGpu ? 78 : 40 + (root.historyEligible ? root.historyBlockHeight : 0))
-  readonly property bool compactLayout: root.stacked ? root.stackCompact : root.rowCompact
-  readonly property int contentPadding: root.compactLayout || root.stacked ? T.padding.compact : T.padding.card
-  readonly property int gaugeSpacing: root.compactLayout || root.stacked ? T.spacing.sm : T.spacing.lg
-  // Compact layouts hide the graphs, so the minimum is unchanged.
-  readonly property real minimumCardHeight: root.stacked ? root.stackGrid.minHeight + 2 * T.padding.compact
-    : root.showGpu ? 110 : 80
-  // One-minute CPU and RAM trends sit under their rings. They are drawn only
-  // when the rings are big enough to carry them and the card is not compact.
-  readonly property bool historyEligible: root.showHistory && (root.showCpu || root.showRam)
-    && root.baseGaugeDiameter >= T.sparkline.minRingDiameter
-  readonly property bool historyVisible: root.historyEligible && !root.compactLayout && !root.stacked
-  readonly property real historyBlockHeight: T.spacing.sm + T.sparkline.height
-  readonly property real ringStackHeight: 8 + gaugeFont.height + T.spacing.xs + gaugeFont.height
-  // Rendered label rows round up to whole pixels; the graph reserves for that.
-  readonly property real ringStackReserve: 8 + Math.ceil(gaugeFont.height) + T.spacing.xs + Math.ceil(gaugeFont.height)
+  // Set by Widgets.qml: how many times larger than this layout the card is drawn.
+  property real contentScale: 1
   readonly property int visibleGaugeCount: (root.showCpu ? 1 : 0) + (root.showRam ? 1 : 0) + (root.showGpu ? 1 : 0)
-  // Width a ring may take on a manual card; Auto width has no such limit.
-  readonly property real ringWidthRoom: (root.widgetCardWidth - 40 - (root.visibleGaugeCount - 1) * 16)
-    / Math.max(1, root.visibleGaugeCount)
-  // The preferred ring: the configured diameter, shrunk to a narrow card. It
-  // decides the compact layout, so a wider card never tips a height into it.
-  readonly property real baseGaugeDiameter: root.widgetCardWidth <= 0 ? root.widgetGaugeDiameter
-    : Math.max(40, Math.min(root.widgetGaugeDiameter, root.ringWidthRoom))
+  readonly property bool historyWanted: root.showHistory && (root.showCpu || root.showRam)
+
+  // --- Size response (see lib/SizeTier.js and README "How cards respond to size") ---
+  // Auto keeps the classic row: the configured ring, labels and trends under it.
   readonly property real autoCardWidth: Math.max(300,
     root.widgetGaugeDiameter * root.visibleGaugeCount + Math.max(0, root.visibleGaugeCount - 1) * 16 + 40)
-  // The ring the width allows: each pixel of ring room beyond what the Auto
-  // width gives grows the ring, up to Sizing.ringCap. Equals the base otherwise.
-  readonly property real grownGaugeDiameter: root.widgetCardWidth <= 0 ? root.widgetGaugeDiameter
-    : Sizing.ringDiameter(root.widgetGaugeDiameter, root.ringWidthRoom,
-      (root.autoCardWidth - 40 - (root.visibleGaugeCount - 1) * 16) / Math.max(1, root.visibleGaugeCount), 40)
-  // The side-by-side layout: what a manual card has always done.
-  readonly property bool rowCompact: root.requestedHeight > 0 && root.requestedHeight < root.fullLayoutHeight
-  readonly property int rowPadding: root.rowCompact ? T.padding.compact : T.padding.card
-  readonly property bool rowHistory: root.historyEligible && !root.rowCompact
-  readonly property real rowDiameter: root.requestedHeight > 0
-    ? Math.max(40, Math.min(root.rowCompact ? root.baseGaugeDiameter : root.grownGaugeDiameter,
-      root.requestedHeight - 2 * root.rowPadding - (root.showGpu ? (root.rowCompact ? 52 : 78)
-        : 40 + (root.rowHistory ? root.historyBlockHeight : 0))))
-    : root.grownGaugeDiameter
-  // Rings at their smallest need this much width to sit in one row.
-  readonly property bool rowFits: root.widgetCardWidth <= 0
-    || root.visibleGaugeCount * 40 + (root.visibleGaugeCount - 1) * T.spacing.sm + 2 * T.padding.compact <= root.widgetCardWidth
-  // Labels shrink (compact) only when the full ones would not fit at all.
-  readonly property var stackFull: Sizing.ringGrid(root.visibleGaugeCount,
-    root.widgetCardWidth - 2 * T.padding.compact, root.requestedHeight - 2 * T.padding.compact,
-    T.spacing.sm, root.showGpu ? 78 : 38, 40, Sizing.ringCap(root.widgetGaugeDiameter))
-  readonly property var stackShort: Sizing.ringGrid(root.visibleGaugeCount,
-    root.widgetCardWidth - 2 * T.padding.compact, root.requestedHeight - 2 * T.padding.compact,
-    T.spacing.sm, root.showGpu ? 52 : 22, 40, Sizing.ringCap(root.widgetGaugeDiameter))
-  readonly property bool stackCompact: !root.stackFull.fits
-  readonly property var stackGrid: root.stackCompact ? root.stackShort : root.stackFull
-  // Rings stack in as few columns as give the largest ring when the row cannot
-  // hold them at all, or when stacking clearly gives them more room.
-  readonly property bool stacked: root.widgetCardWidth > 0 && root.requestedHeight > 0
-    && root.visibleGaugeCount > 1 && (!root.rowFits
-      || (root.ringWidthRoom < 64 && root.stackFull.fits && root.stackFull.diameter >= root.rowDiameter + 16))
-  readonly property real effectiveGaugeDiameter: root.stacked ? root.stackGrid.diameter : root.rowDiameter
+  readonly property real naturalCardHeight: root.visibleGaugeCount === 0 ? 80
+    : Math.ceil(root.widgetGaugeDiameter + Tier.ringK(root.widgetGaugeDiameter, 110) * root.labelBlock(root.historyWanted) + 40)
+  // A manual card is exactly the size asked for, down to the 120 x 56 floor.
+  readonly property real minimumCardHeight: Sizing.minCardHeight
+  readonly property real minimumCardWidth: Sizing.minCardWidth
+  // Height of the labels (and trend) under a ring at text scale 1.
+  function labelBlock(withTrend) {
+    return Math.max(root.showGpu ? 78 : 0, (root.showCpu || root.showRam ? 38 : 0) + (withTrend ? 32 : 0))
+  }
+  readonly property bool autoSize: root.widgetCardWidth <= 0 || root.requestedHeight <= 0
+  readonly property real padX: Tier.padX(root.width)
+  readonly property real padY: Tier.padY(root.height)
+  readonly property real innerWidth: Math.max(0, root.width - 2 * root.padX)
+  readonly property real innerHeight: Math.max(0, root.height - 2 * root.padY)
+  readonly property real blockGap: 8
+  readonly property var pack: Tier.ringPack({ n: Math.max(1, root.visibleGaugeCount),
+    width: root.innerWidth, height: root.innerHeight, gap: root.blockGap,
+    below: { label: root.showCpu || root.showRam ? 38 : 0, trend: 32, min: root.showGpu ? 78 : 0,
+      compactLabel: root.showCpu || root.showRam ? 22 : 0, compactMin: root.showGpu ? 52 : 0 },
+    right: { label: 80, lines: 34, trend: 1.6 }, trend: root.historyWanted, minGrid: 40, minStrip: 34, refDiameter: 110,
+    maxDiameter: root.autoSize ? root.widgetGaugeDiameter : Infinity })
+  readonly property string tier: root.pack.mode
+  readonly property real effectiveGaugeDiameter: root.pack.d
+  readonly property real textScale: root.pack.k
+  // Compact labels: CPU/RAM drop their detail line, the GPU its hardware name.
+  readonly property bool compactLayout: root.tier !== "grid" || root.pack.compact
+  readonly property bool historyVisible: root.pack.trend && root.tier !== "text"
+  // Blocks share the spare room evenly (space-evenly) in both directions.
+  readonly property var spreadX: Tier.spread(root.innerWidth, root.pack.cols, root.pack.blockWidth, root.blockGap)
+  readonly property real blockHeight: root.historyVisible && root.tier === "grid"
+    ? Math.max(root.pack.blockHeight, root.trendY + root.trendHeight) : root.pack.blockHeight
+  readonly property var spreadY: Tier.spread(root.innerHeight, root.pack.rows, root.blockHeight, root.blockGap)
+  // Position of the i-th visible block; a short last row is centred.
+  function blockX(i) {
+    var cols = root.pack.cols, row = Math.floor(i / cols), inRow = Math.min(cols, root.visibleGaugeCount - row * cols)
+    var stepX = root.pack.blockWidth + root.spreadX.gap
+    return root.padX + root.spreadX.lead + (cols - inRow) * stepX / 2 + (i % cols) * stepX
+  }
+  function blockY(i) {
+    return root.padY + root.spreadY.lead + Math.floor(i / root.pack.cols) * (root.blockHeight + root.spreadY.gap)
+  }
+  readonly property int cpuIndex: 0
+  readonly property int ramIndex: root.showCpu ? 1 : 0
+  readonly property int gpuIndex: (root.showCpu ? 1 : 0) + (root.showRam ? 1 : 0)
+  // Text tier: one "LABEL value" line per metric, sized to the space.
+  readonly property var textLayout: Tier.textGrid(root.visibleGaugeCount, root.innerWidth, root.innerHeight, 13, 2)
+  readonly property real textFont: Math.max(Tier.minFont, Math.min(18,
+    Math.floor((root.innerHeight / root.textLayout.rows) * 0.62),
+    Math.floor(root.innerWidth / root.textLayout.cols / 5.6)))
 
   color: root.cardColor
-  borderSpec: Border.surfaceSpec("widget", "border", root.borderColor, 1)
-  radius: root.cardRadius
-  padding: root.contentPadding
+  borderSpec: Tier.scaledBorder(Border.surfaceSpec("widget", "border", root.borderColor, 1), root.contentScale)
+  radius: root.cardRadius / Math.max(1, root.contentScale)
 
   width: widgetCardWidth > 0 ? widgetCardWidth : root.autoCardWidth
-  readonly property real ringStackWithHistory: root.historyEligible
-    ? root.ringStackReserve + root.historyBlockHeight : root.ringStackHeight
-  readonly property real naturalCardHeight: root.visibleGaugeCount === 0 ? 80 : Math.max(80, root.grownGaugeDiameter
-    + (root.showGpu ? Math.max(78, root.ringStackWithHistory) : root.ringStackWithHistory) + 40)
   height: Sizing.cardHeight(root.widgetCfg.cardHeight, root.naturalCardHeight, root.minimumCardHeight)
-  FontMetrics { id: gaugeFont; font.family: Style.font.family; font.pixelSize: T.type.label }
+
 
 
   // --- CPU data ---
@@ -275,57 +268,63 @@ BorderSurface {
     font.family: Style.font.family
     font.pixelSize: T.type.title
     horizontalAlignment: Text.AlignHCenter
-    width: Math.max(0, parent.width - 2 * T.padding.card)
+    wrapMode: Text.WordWrap
+    width: Math.max(0, parent.width - 2 * root.padX)
   }
 
+  readonly property string cpuDetail: root.pack.compact ? "" : root.cpuUser > 0 ? Math.round(root.cpuUser)
+    + (root.effectiveGaugeDiameter < 64 && root.tier === "grid" ? "% usr" : "% user") : ""
+  readonly property string ramDetail: !root.pack.compact && root.ramUsedGb > 0
+    ? (root.effectiveGaugeDiameter < 64 && root.tier === "grid"
+      ? root.ramUsedGb.toFixed(1) + "/" + (root.ramUsedGb + root.ramFreeGb).toFixed(0) + "G"
+      : root.ramUsedGb.toFixed(1) + " / " + (root.ramUsedGb + root.ramFreeGb).toFixed(1) + " GB") : ""
+  readonly property real labelWidth: 80 * root.textScale
+  // Trend placement inside a block: under the labels (grid) or beside them (strip).
+  readonly property real trendX: root.tier === "strip" ? root.effectiveGaugeDiameter + root.textScale * (8 + 80 + 8) : 0
+  readonly property real trendY: root.tier === "strip" ? root.effectiveGaugeDiameter * 0.2
+    : root.effectiveGaugeDiameter + root.textScale * ((root.pack.compact ? 22 : 38) + 8)
+  readonly property real trendWidth: root.tier === "strip" ? root.effectiveGaugeDiameter * 1.6 : root.effectiveGaugeDiameter
+  // Under the rings the trend takes the row's spare height, up to three times its own.
+  readonly property real rowSpare: root.innerHeight / Math.max(1, root.pack.rows) - root.blockGap
+    - (root.effectiveGaugeDiameter + root.textScale * ((root.pack.compact ? 22 : 38) + 8))
+  readonly property real trendHeight: root.tier === "strip" ? root.effectiveGaugeDiameter * 0.6
+    : Math.max(24 * root.textScale, Math.min(72 * root.textScale, root.rowSpare))
 
-  // The graphs share one baseline under the taller of the two ring stacks,
-  // reserved up front so the first labels appearing cannot nudge them.
-  readonly property real historyY: Math.max(root.ringStackHeightActual, root.effectiveGaugeDiameter + root.ringStackReserve)
-    + T.spacing.sm
-  readonly property real ringStackHeightActual: Math.max(root.showCpu ? cpuGauge.height : 0, root.showRam ? ramGauge.height : 0)
-  readonly property real ringBlockHeight: root.historyVisible ? root.historyY + T.sparkline.height : root.ringStackHeightActual
-
-  // A wide card whose rings are limited by its height spreads them across the
-  // width instead of bunching them in the middle.
-  readonly property real ringSpread: root.widgetCardWidth > 0 && !root.stacked && root.visibleGaugeCount > 1
-    ? Math.max(0, Math.min(120, (root.widgetCardWidth - 2 * root.contentPadding - root.visibleGaugeCount * root.effectiveGaugeDiameter
-      - (root.visibleGaugeCount - 1) * root.gaugeSpacing) / (root.visibleGaugeCount + 1) - root.gaugeSpacing)) : 0
-
-  Grid {
+  Item {
     id: gaugeRow
     objectName: "widgetSizingContent"
-    anchors.centerIn: parent
-    columns: root.stacked ? root.stackGrid.cols : Math.max(1, root.visibleGaugeCount)
-    columnSpacing: root.gaugeSpacing + root.ringSpread
-    rowSpacing: root.gaugeSpacing
+    visible: root.visibleGaugeCount > 0 && root.tier !== "text"
+    anchors.fill: parent
 
     Item {
       id: cpuBlock
       visible: root.showCpu
-      width: cpuGauge.width
-      height: root.ringBlockHeight
+      x: root.blockX(root.cpuIndex); y: root.blockY(root.cpuIndex)
+      width: root.pack.blockWidth; height: root.blockHeight
 
       CircularGauge {
         id: cpuGauge
         value: root.cpuValue
         displayText: root.cpuReady ? "" : "—"
         label: "CPU"
-        subLabel: !root.compactLayout && root.cpuUser > 0 ? Math.round(root.cpuUser)
-          + (root.effectiveGaugeDiameter < 64 ? "% usr" : "% user") : ""
+        subLabel: root.cpuDetail
         accentColor: root.cpuColor
         textColor: root.textColor
         subTextColor: Theme.resolveMutedColor(root.textColor)
         diameter: root.effectiveGaugeDiameter
-        labelSpacing: root.compactLayout ? 3 : 8
+        textScale: root.textScale
+        labelPlacement: root.tier === "strip" ? "right" : "below"
+        labelWidth: root.labelWidth
+        labelSpacing: (root.pack.compact ? 3 : 8) * root.textScale
         Accessible.description: "CPU " + Math.round(root.cpuValue) + " percent, " + Math.round(root.cpuUser) + " percent user"
       }
 
       Sparkline {
         objectName: "cpuHistoryGraph"
         visible: root.historyVisible
-        y: root.historyY
-        width: parent.width
+        x: root.trendX; y: root.trendY
+        width: root.trendWidth; height: root.trendHeight
+        renderScale: root.contentScale
         points: root.cpuHistory
         now: root.cpuHistoryTime
         maxGapMs: root.historyMaxGapMs
@@ -339,30 +338,32 @@ BorderSurface {
     Item {
       id: ramBlock
       visible: root.showRam
-      width: ramGauge.width
-      height: root.ringBlockHeight
+      x: root.blockX(root.ramIndex); y: root.blockY(root.ramIndex)
+      width: root.pack.blockWidth; height: root.blockHeight
 
       CircularGauge {
         id: ramGauge
         value: root.memValue
         displayText: root.memReady ? "" : "—"
         label: "RAM"
-        subLabel: !root.compactLayout && root.ramUsedGb > 0
-          ? (root.effectiveGaugeDiameter < 64 ? root.ramUsedGb.toFixed(1) + "/" + (root.ramUsedGb + root.ramFreeGb).toFixed(0) + "G"
-            : root.ramUsedGb.toFixed(1) + " / " + (root.ramUsedGb + root.ramFreeGb).toFixed(1) + " GB") : ""
+        subLabel: root.ramDetail
         accentColor: root.ramColor
         textColor: root.textColor
         subTextColor: Theme.resolveMutedColor(root.textColor)
         diameter: root.effectiveGaugeDiameter
-        labelSpacing: root.compactLayout ? 3 : 8
+        textScale: root.textScale
+        labelPlacement: root.tier === "strip" ? "right" : "below"
+        labelWidth: root.labelWidth
+        labelSpacing: (root.pack.compact ? 3 : 8) * root.textScale
         Accessible.description: "Memory " + root.ramUsedGb.toFixed(1) + " GB used"
       }
 
       Sparkline {
         objectName: "ramHistoryGraph"
         visible: root.historyVisible
-        y: root.historyY
-        width: parent.width
+        x: root.trendX; y: root.trendY
+        width: root.trendWidth; height: root.trendHeight
+        renderScale: root.contentScale
         points: root.ramHistory
         now: root.ramHistoryTime
         maxGapMs: root.historyMaxGapMs
@@ -374,6 +375,8 @@ BorderSurface {
     }
 
     GpuGauge {
+      x: root.blockX(root.gpuIndex) + (root.tier === "strip" ? 0 : (root.pack.blockWidth - width) / 2)
+      y: root.blockY(root.gpuIndex)
       devices: root.gpuMonitor ? root.gpuMonitor.devices : []
       selectedId: root.widgetCfg.gpuDevice || ""
       aliases: root.widgetCfg.gpuAliases || ({})
@@ -384,9 +387,66 @@ BorderSurface {
       textColor: root.textColor
       subTextColor: Theme.resolveMutedColor(root.textColor)
       diameter: root.effectiveGaugeDiameter
-      compact: root.compactLayout
+      textScale: root.textScale
+      labelPlacement: root.tier === "strip" ? "right" : "below"
+      labelWidth: root.labelWidth
+      compact: root.pack.compact
       visible: root.showGpu
       onSelected: function(deviceId) { root.gpuSelected(deviceId) }
     }
   }
+
+  // Text tier: the card is too small for any ring to be readable.
+  Grid {
+    objectName: "systemTextTier"
+    visible: root.visibleGaugeCount > 0 && root.tier === "text"
+    x: root.padX; y: root.padY + (root.innerHeight - height) / 2
+    width: root.innerWidth
+    columns: root.textLayout.cols
+    columnSpacing: 0
+    rowSpacing: Math.max(2, (root.innerHeight - root.textLayout.rows * root.textFont * 1.3) / Math.max(1, root.textLayout.rows))
+    Repeater {
+      model: [
+        { show: root.showCpu, label: "CPU", value: root.cpuReady ? Math.round(root.cpuValue) + "%" : "—", color: root.cpuColor },
+        { show: root.showRam, label: "RAM", value: root.memReady ? Math.round(root.memValue) + "%" : "—", color: root.ramColor },
+        { show: root.showGpu, label: "GPU", value: root.gpuText, color: root.accentColor }
+      ].filter(function(m) { return m.show })
+      Row {
+        required property var modelData
+        width: root.innerWidth / root.textLayout.cols
+        height: root.textFont * 1.3
+        spacing: root.textFont * 0.5
+        Text {
+          id: metricLabel
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: parent.modelData.label
+          color: Theme.resolveMutedColor(root.textColor)
+          font.family: Style.font.family
+          font.pixelSize: root.textFont
+          font.weight: T.weight.medium
+        }
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          width: parent.width - metricLabel.width - parent.spacing
+          textFormat: Text.PlainText
+          text: parent.modelData.value
+          color: root.textColor
+          elide: Text.ElideRight
+          font.family: Style.font.family
+          font.pixelSize: root.textFont
+          font.weight: T.weight.bold
+        }
+      }
+    }
+  }
+  readonly property var gpuDevice: {
+    var devices = root.gpuMonitor ? root.gpuMonitor.devices : []
+    if (!devices || !devices.length) return null
+    var id = root.widgetCfg.gpuDevice || ""
+    for (var i = 0; i < devices.length; i++) if (devices[i].id === id) return devices[i]
+    return devices[0]
+  }
+  readonly property string gpuText: root.gpuDevice && root.gpuDevice.utilization !== null
+    ? Math.round(root.gpuDevice.utilization) + "%" : "—"
 }

@@ -89,32 +89,6 @@ test('no fixed 500 x 1000 cap is left in the resize code paths', () => {
     assert.doesNotMatch(read(file), /Math\.min\(1000,|200,\s*500|Math\.min\(500,/, file)
 })
 
-test('content zoom is 1 until both sizes are manual and larger than the virtual layout', () => {
-  for (const [w, h] of [[0, 0], [0, 800], [900, 0], [300, 200], [480, 300], [479, 5000], [5000, 299], [NaN, 400], [-5, -5]])
-    assert.equal(Sizing.zoomFor(w, h), 1, `${w}x${h}`)
-  assert.ok(Sizing.zoomFor(960, 600) > 1.9 && Sizing.zoomFor(960, 600) < 2.1)
-  // It follows the smaller ratio, never past the maximum, and is monotonic while dragging.
-  let previous = 1
-  for (let w = 480; w <= 3000; w += 40) {
-    const z = Sizing.zoomFor(w, 900)
-    assert.ok(z >= previous - 1e-9, `zoom shrank at ${w}`)
-    assert.ok(z <= Sizing.maxZoom + 1e-9)
-    previous = z
-  }
-  assert.equal(Math.round(Sizing.zoomFor(100000, 100000) * 1000) / 1000, Sizing.maxZoom)
-})
-
-test('a zoomed card is exactly the requested size, with a whole-pixel virtual height', () => {
-  for (const [w, h] of [[1300, 700], [1536, 800], [961, 601], [2560, 1380], [700, 400], [1001, 997]]) {
-    const z = Sizing.zoomFor(w, h)
-    assert.ok(z >= 1)
-    const virtualHeight = h / z
-    assert.ok(Math.abs(virtualHeight - Math.round(virtualHeight)) < 1e-6, `${w}x${h}`)
-    assert.ok(virtualHeight >= Sizing.zoomHeight - 1, 'virtual height keeps the reference size')
-    assert.ok(w / z >= Sizing.zoomWidth - 1, 'virtual width keeps the reference size')
-  }
-})
-
 test('rings arrange themselves to the shape of the card', () => {
   // Wide and short: one row, limited by the height.
   const wide = Sizing.ringGrid(3, 800, 110, 8, 38, 40, 300)

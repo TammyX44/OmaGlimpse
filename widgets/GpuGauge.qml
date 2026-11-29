@@ -16,6 +16,9 @@ Item {
   property bool discoveryReady: false
   property real diameter: 110
   property bool compact: false
+  property real textScale: 1
+  property string labelPlacement: "below"
+  property real labelWidth: 80
   property color accentColor: Commons.Color.accent
   property color textColor: Commons.Color.foreground
   property color subTextColor: Qt.rgba(textColor.r, textColor.g, textColor.b, 0.6)
@@ -39,8 +42,8 @@ Item {
   property var outgoingPage: null
   signal selected(string deviceId)
 
-  width: root.diameter
-  height: root.diameter + (root.compact ? 52 : 78)
+  width: pageA.width
+  height: pageA.height
   activeFocusOnTab: root.canSwitch
   Accessible.role: Accessible.ComboBox
   Accessible.name: root.device ? Gpu.displayName(root.device, root.aliases) + ", " + root.device.name + ", "
@@ -159,7 +162,11 @@ Item {
       animateReadings: root.animationsEnabled && !root.transitioning
       diameter: root.diameter
       compact: root.compact
-      showDeviceName: !root.compact || !root.canSwitch || !(gaugeHover.hovered || root.activeFocus || root.arrowFocused)
+      textScale: root.textScale
+      labelPlacement: root.labelPlacement
+      labelWidth: root.labelWidth
+      showDeviceName: !(root.compact || root.labelPlacement === "right") || !root.canSwitch
+        || !(gaugeHover.hovered || root.activeFocus || root.arrowFocused)
       textColor: root.textColor
       subTextColor: root.subTextColor
     }
@@ -172,7 +179,11 @@ Item {
       animateReadings: root.animationsEnabled && !root.transitioning
       diameter: root.diameter
       compact: root.compact
-      showDeviceName: !root.compact || !root.canSwitch || !(gaugeHover.hovered || root.activeFocus || root.arrowFocused)
+      textScale: root.textScale
+      labelPlacement: root.labelPlacement
+      labelWidth: root.labelWidth
+      showDeviceName: !(root.compact || root.labelPlacement === "right") || !root.canSwitch
+        || !(gaugeHover.hovered || root.activeFocus || root.arrowFocused)
       textColor: root.textColor
       subTextColor: root.subTextColor
     }
@@ -257,9 +268,13 @@ Item {
     delegate: Rectangle {
       required property int modelData
       objectName: modelData < 0 ? "previousGpu" : "nextGpu"
-      x: root.compact ? (modelData < 0 ? 0 : root.width - width) : (modelData < 0 ? -5 : root.width - 19)
-      y: root.diameter + (root.compact ? 18 : 2)
-      width: root.compact ? 18 : 24; height: root.compact ? 18 : 24; radius: T.radius.control
+      // Beside the ring the arrows take the detail line's place while shown.
+      x: root.labelPlacement === "right" ? (modelData < 0 ? root.diameter + 8 * root.textScale : root.width - width)
+        : root.compact ? (modelData < 0 ? 0 : root.width - width) : (modelData < 0 ? -5 : root.width - 19)
+      y: root.labelPlacement === "right" ? Math.min(root.diameter - height, root.diameter / 2 + 2)
+        : root.diameter + (root.compact ? 18 : 2) * root.textScale
+      width: root.compact || root.labelPlacement === "right" ? 18 : 24
+      height: width; radius: T.radius.control
       visible: root.canSwitch && (gaugeHover.hovered || root.activeFocus || root.arrowFocused)
       onActiveFocusChanged: {
         var other = gpuArrows.itemAt(modelData < 0 ? 1 : 0)

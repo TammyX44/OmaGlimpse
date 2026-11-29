@@ -271,9 +271,15 @@ ShellRoot {
         }
         system.config = {widgets:{systemMonitor:{cardWidth:391,cardHeight:170,gaugeDiameter:109}}}
         wait(50)
+        // A short wide card keeps a big ring by dropping the detail lines.
         compare(system.compactLayout, true)
-        compare(system.effectiveGaugeDiameter, 102)
+        verify(system.effectiveGaugeDiameter >= 80, "short card ring " + system.effectiveGaugeDiameter)
         compare(system.height, 170)
+        // Auto keeps the configured ring with full labels.
+        system.config = {widgets:{systemMonitor:{cardWidth:0,cardHeight:0,gaugeDiameter:109}}}
+        wait(50)
+        compare(system.compactLayout, false)
+        verify(Math.abs(system.effectiveGaugeDiameter - 109) <= 2, "auto ring " + system.effectiveGaugeDiameter)
       }
       // Any size the user can drag a card to must still lay out: content inside
       // the card, and the card never smaller than the minimum it reports.

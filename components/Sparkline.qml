@@ -24,6 +24,10 @@ Item {
   property string valueText: ""
   property string spanText: "last minute"
   property bool showDot: true
+  // The card is drawn this many times larger (content scale): the canvas
+  // paints at that resolution so the line stays sharp, not a magnified bitmap.
+  property real renderScale: 1
+  readonly property real paintScale: Math.max(1, Math.min(4, root.renderScale))
 
   readonly property real dotRadius: T.sparkline.dot
   // Room so the newest dot and its halo are never clipped by the item edge.
@@ -50,7 +54,10 @@ Item {
   Canvas {
     id: canvas
     objectName: "sparklineCanvas"
-    anchors.fill: parent
+    width: root.width * root.paintScale
+    height: root.height * root.paintScale
+    scale: 1 / root.paintScale
+    transformOrigin: Item.TopLeft
 
     function repaint() { if (canvas.visible) canvas.requestPaint() }
     Connections {
@@ -67,7 +74,9 @@ Item {
     onPaint: {
       var ctx = getContext("2d")
       ctx.reset()
-      ctx.clearRect(0, 0, width, height)
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      ctx.scale(root.paintScale, root.paintScale)
+      var width = root.width, height = root.height
       root.paintCount++
       var floorY = root.edgeInset + root.plotHeight
       var baseline = height - 0.5
