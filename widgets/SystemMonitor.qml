@@ -400,10 +400,9 @@ BorderSurface {
   Grid {
     objectName: "systemTextTier"
     visible: root.visibleGaugeCount > 0 && root.tier === "text"
-    x: root.padX; y: root.padY + (root.innerHeight - height) / 2
-    width: root.innerWidth
+    x: root.padX + (root.innerWidth - width) / 2; y: root.padY + (root.innerHeight - height) / 2
     columns: root.textLayout.cols
-    columnSpacing: 0
+    columnSpacing: root.textLayout.cols > 1 ? root.textFont : 0
     rowSpacing: Math.max(2, (root.innerHeight - root.textLayout.rows * root.textFont * 1.3) / Math.max(1, root.textLayout.rows))
     Repeater {
       model: [
@@ -413,7 +412,7 @@ BorderSurface {
       ].filter(function(m) { return m.show })
       Row {
         required property var modelData
-        width: root.innerWidth / root.textLayout.cols
+        width: Math.min((root.innerWidth - (root.textLayout.cols - 1) * root.textFont) / root.textLayout.cols, metricLabel.implicitWidth + spacing + metricValue.implicitWidth + 1)
         height: root.textFont * 1.3
         spacing: root.textFont * 0.5
         Text {
@@ -427,8 +426,9 @@ BorderSurface {
           font.weight: T.weight.medium
         }
         Text {
+          id: metricValue
           anchors.verticalCenter: parent.verticalCenter
-          width: parent.width - metricLabel.width - parent.spacing
+          width: Math.min(implicitWidth, parent.width - metricLabel.width - parent.spacing)
           textFormat: Text.PlainText
           text: parent.modelData.value
           color: root.textColor
