@@ -51,11 +51,24 @@ BorderSurface {
   readonly property bool historyWanted: root.showHistory && (root.showCpu || root.showRam)
 
   // --- Size response (see lib/SizeTier.js and README "How cards respond to size") ---
-  // Auto keeps the classic row: the configured ring, labels and trends under it.
+  // Auto height keeps the classic row: the ring (the configured one, grown by
+  // any width beyond the Auto width), labels and trends under it, with exactly
+  // the footprint it always had.
   readonly property real autoCardWidth: Math.max(300,
     root.widgetGaugeDiameter * root.visibleGaugeCount + Math.max(0, root.visibleGaugeCount - 1) * 16 + 40)
-  readonly property real naturalCardHeight: root.visibleGaugeCount === 0 ? 80
-    : Math.ceil(root.widgetGaugeDiameter + Tier.ringK(root.widgetGaugeDiameter, 110) * root.labelBlock(root.historyWanted) + 40)
+  // Labels grow only once a ring is larger than the configured one.
+  readonly property real labelRef: Math.max(110, root.widgetGaugeDiameter)
+  function ringRoom(width) { return (width - 40 - (root.visibleGaugeCount - 1) * 16) / Math.max(1, root.visibleGaugeCount) }
+  readonly property real autoRing: root.widgetCardWidth <= 0 ? root.widgetGaugeDiameter
+    : Sizing.ringDiameter(root.widgetGaugeDiameter, root.ringRoom(root.widgetCardWidth), root.ringRoom(root.autoCardWidth), 40)
+  readonly property real ringStackReserve: 8 + Math.ceil(gaugeFont.height) + T.spacing.xs + Math.ceil(gaugeFont.height)
+  readonly property real ringStackWithHistory: root.historyWanted ? root.ringStackReserve + T.spacing.sm + T.sparkline.height
+    : root.ringStackReserve
+  // A grown ring has proportionally larger labels; the height makes room for them.
+  readonly property real naturalCardHeight: root.visibleGaugeCount === 0 ? 80 : Math.max(80, root.autoRing
+    + (root.showGpu ? Math.max(78, root.ringStackWithHistory) : root.ringStackWithHistory) + 40,
+    Math.ceil(Tier.naturalHeight(root.autoRing + Tier.ringK(root.autoRing, root.labelRef) * root.labelBlock(root.historyWanted))))
+  FontMetrics { id: gaugeFont; font.family: Style.font.family; font.pixelSize: T.type.label }
   // A manual card is exactly the size asked for, down to the 120 x 56 floor.
   readonly property real minimumCardHeight: Sizing.minCardHeight
   readonly property real minimumCardWidth: Sizing.minCardWidth
@@ -63,7 +76,6 @@ BorderSurface {
   function labelBlock(withTrend) {
     return Math.max(root.showGpu ? 78 : 0, (root.showCpu || root.showRam ? 38 : 0) + (withTrend ? 32 : 0))
   }
-  readonly property bool autoSize: root.widgetCardWidth <= 0 || root.requestedHeight <= 0
   readonly property real padX: Tier.padX(root.width)
   readonly property real padY: Tier.padY(root.height)
   readonly property real innerWidth: Math.max(0, root.width - 2 * root.padX)
@@ -73,8 +85,8 @@ BorderSurface {
     width: root.innerWidth, height: root.innerHeight, gap: root.blockGap,
     below: { label: root.showCpu || root.showRam ? 38 : 0, trend: 32, min: root.showGpu ? 78 : 0,
       compactLabel: root.showCpu || root.showRam ? 22 : 0, compactMin: root.showGpu ? 52 : 0 },
-    right: { label: 80, lines: 34, trend: 1.6 }, trend: root.historyWanted, minGrid: 40, minStrip: 34, refDiameter: 110,
-    maxDiameter: root.autoSize ? root.widgetGaugeDiameter : Infinity })
+    right: { label: 80, lines: 34, trend: 1.6 }, trend: root.historyWanted, minGrid: 40, minStrip: 34, refDiameter: root.labelRef,
+    maxDiameter: root.requestedHeight <= 0 ? root.autoRing : Infinity })
   readonly property string tier: root.pack.mode
   readonly property real effectiveGaugeDiameter: root.pack.d
   readonly property real textScale: root.pack.k
@@ -280,14 +292,26 @@ BorderSurface {
       : root.ramUsedGb.toFixed(1) + " / " + (root.ramUsedGb + root.ramFreeGb).toFixed(1) + " GB") : ""
   readonly property real labelWidth: 80 * root.textScale
   // Trend placement inside a block: under the labels (grid) or beside them (strip).
-  readonly property real trendX: root.tier === "strip" ? root.effectiveGaugeDiameter + root.textScale * (8 + 80 + 8) : 0
-  readonly property real trendY: root.tier === "strip" ? root.effectiveGaugeDiameter * 0.2
+  // Strip: beside the labels (wide strips) or under them in the label column.
+  readonly property bool trendBeside: root.tier === "strip" && root.pack.trendPlace === "beside"
+  readonly property bool trendUnderLabels: root.tier === "strip" && root.pack.trendPlace === "under"
+  readonly property real stripLabelHeight: 34 * root.textScale
+  readonly property real underTrendHeight: Math.min(root.effectiveGaugeDiameter - root.stripLabelHeight - 8 * root.textScale,
+    Math.max(24 * root.textScale, root.effectiveGaugeDiameter * 0.4))
+  readonly property real stripLabelTop: root.trendUnderLabels
+    ? (root.effectiveGaugeDiameter - (root.stripLabelHeight + 8 * root.textScale + root.underTrendHeight)) / 2 : -1
+  readonly property real trendX: root.trendBeside ? root.effectiveGaugeDiameter + root.textScale * (8 + 80 + 8)
+    : root.trendUnderLabels ? root.effectiveGaugeDiameter + 8 * root.textScale : 0
+  readonly property real trendY: root.trendBeside ? root.effectiveGaugeDiameter * 0.2
+    : root.trendUnderLabels ? root.stripLabelTop + root.stripLabelHeight + 8 * root.textScale
     : root.effectiveGaugeDiameter + root.textScale * ((root.pack.compact ? 22 : 38) + 8)
-  readonly property real trendWidth: root.tier === "strip" ? root.effectiveGaugeDiameter * 1.6 : root.effectiveGaugeDiameter
+  readonly property real trendWidth: root.trendBeside ? root.effectiveGaugeDiameter * 1.6
+    : root.trendUnderLabels ? root.labelWidth : root.effectiveGaugeDiameter
   // Under the rings the trend takes the row's spare height, up to three times its own.
   readonly property real rowSpare: root.innerHeight / Math.max(1, root.pack.rows) - root.blockGap
     - (root.effectiveGaugeDiameter + root.textScale * ((root.pack.compact ? 22 : 38) + 8))
-  readonly property real trendHeight: root.tier === "strip" ? root.effectiveGaugeDiameter * 0.6
+  readonly property real trendHeight: root.trendBeside ? root.effectiveGaugeDiameter * 0.6
+    : root.trendUnderLabels ? root.underTrendHeight
     : Math.max(24 * root.textScale, Math.min(72 * root.textScale, root.rowSpare))
 
   Item {
@@ -304,6 +328,7 @@ BorderSurface {
 
       CircularGauge {
         id: cpuGauge
+        besideLabelTop: root.stripLabelTop
         value: root.cpuValue
         displayText: root.cpuReady ? "" : "—"
         label: "CPU"
@@ -343,6 +368,7 @@ BorderSurface {
 
       CircularGauge {
         id: ramGauge
+        besideLabelTop: root.stripLabelTop
         value: root.memValue
         displayText: root.memReady ? "" : "—"
         label: "RAM"

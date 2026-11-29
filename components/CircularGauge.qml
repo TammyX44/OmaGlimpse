@@ -41,6 +41,9 @@ Item {
   // Width of the label column when labelPlacement is "right".
   property real labelWidth: 80
   readonly property bool labelsBeside: gauge.labelPlacement === "right"
+  // Beside the ring the labels are centred on it unless a top is given (so a
+  // trend can sit under them).
+  property real besideLabelTop: -1
   readonly property bool labelsShown: gauge.labelPlacement !== "none"
 
   // What is drawn: follows `value`, either snapping or sweeping (see onValueChanged).
@@ -181,8 +184,9 @@ Item {
     id: gaugeLabel
     visible: gauge.showLabel && gauge.labelsShown
     x: gauge.labelsBeside ? gauge.diameter + 8 * gauge.textScale : 0
-    y: gauge.labelsBeside ? (gauge.diameter - height - (gaugeDetail.visible ? T.spacing.xs * gauge.textScale
-      + gaugeDetail.height : 0)) / 2 : gauge.diameter + gauge.labelSpacing
+    y: gauge.labelsBeside ? (gauge.besideLabelTop >= 0 ? gauge.besideLabelTop
+      : (gauge.diameter - height - (gaugeDetail.visible ? T.spacing.xs * gauge.textScale + gaugeDetail.height : 0)) / 2)
+      : gauge.diameter + gauge.labelSpacing
     width: gauge.labelsBeside ? gauge.labelWidth : gauge.width
     horizontalAlignment: gauge.labelsBeside ? Text.AlignLeft : Text.AlignHCenter
     elide: Text.ElideRight

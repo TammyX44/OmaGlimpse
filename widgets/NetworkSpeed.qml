@@ -46,10 +46,17 @@ BorderSurface {
   property real contentScale: 1
 
   // --- Size response (see lib/SizeTier.js and README "How cards respond to size") ---
-  readonly property bool autoSize: root.widgetCardWidth <= 0 || root.requestedHeight <= 0
+  // Auto height keeps the classic layout and footprint: the configured ring,
+  // grown by any width beyond the Auto width.
   readonly property real autoCardWidth: Math.max(300, root.widgetGaugeDiameter * 2 + 48)
-  readonly property real naturalCardHeight: Math.ceil(root.widgetGaugeDiameter + 40 + 16 + 8 + 38
-    + (root.showHistory ? 36 + 8 : 0))
+  readonly property real autoRing: root.widgetCardWidth <= 0 ? root.widgetGaugeDiameter
+    : Sizing.ringDiameter(root.widgetGaugeDiameter, (root.widgetCardWidth - 48) / 2, (root.autoCardWidth - 48) / 2, 40)
+  readonly property real naturalCardHeight: Math.max(root.grownNaturalHeight, root.autoRing + 40 + interfaceHeader.implicitHeight
+    + (root.showHistory ? 36 : 0) + (root.showHistory ? 2 : 1) * 8
+    + Math.ceil(networkFont.height) + 8 + 4 + Math.ceil(networkFont.height))
+  readonly property real grownNaturalHeight: Math.ceil(Tier.naturalHeight(root.headerHeight + 4 + root.autoRing
+    + Tier.ringK(root.autoRing, Math.max(120, root.widgetGaugeDiameter)) * 38 + (root.showHistory ? root.graphMin + root.gap : 0)))
+  FontMetrics { id: networkFont; font.family: Style.font.family; font.pixelSize: T.type.label }
   readonly property real minimumCardHeight: Sizing.minCardHeight
   readonly property real minimumCardWidth: Sizing.minCardWidth
   readonly property real padX: Tier.padX(root.width)
@@ -62,9 +69,9 @@ BorderSurface {
   readonly property bool headerShown: root.innerHeight >= 56
   readonly property real bodyHeight: root.innerHeight - (root.headerShown ? root.headerHeight + 4 : 0)
   function ringSpec(width, height) {
-    return { n: 2, width: width, height: height, gap: root.gap, refDiameter: 120, minGrid: 56, minStrip: 48,
+    return { n: 2, width: width, height: height, gap: root.gap, refDiameter: Math.max(120, root.widgetGaugeDiameter), minGrid: 56, minStrip: 48,
       below: { label: 38 }, right: { label: 76, lines: 34 }, trend: false,
-      maxDiameter: root.autoSize ? root.widgetGaugeDiameter : Infinity }
+      maxDiameter: root.requestedHeight <= 0 ? root.autoRing : Infinity }
   }
   // Graph under the rings, or beside them (strips): whichever leaves the bigger ring.
   readonly property real graphMin: root.showHistory ? 24 : 0
@@ -88,7 +95,7 @@ BorderSurface {
   // Text tier: two "DOWN 1.2 MB/s" lines sized to the space.
   // In the text tier the graph only shows when the two lines keep their room.
   readonly property real textRoom: root.bodyHeight - (root.textGraph ? 20 + root.gap : 0)
-  readonly property bool textGraph: root.showHistory && !root.graphBeside && root.bodyHeight >= 60
+  readonly property bool textGraph: root.showHistory && !root.graphBeside && root.bodyHeight >= 56
   readonly property var textLayout: Tier.textGrid(2, root.ringAreaWidth, root.textRoom, 13, 2)
   readonly property real textFont: Math.max(Tier.minFont, Math.min(18,
     Math.floor(root.textRoom / root.textLayout.rows * 0.6),
@@ -99,8 +106,12 @@ BorderSurface {
   readonly property bool graphShown: root.showHistory && (root.graphBeside || root.tier !== "text" || root.textGraph)
   readonly property real graphHeight: root.graphBeside ? Math.max(24, root.ringAreaHeight * 0.7)
     : Math.max(16, Math.min(108 * root.textScale, root.bodyHeight - root.ringAreaHeight - root.gap))
+  // Under the rings the graph spans exactly the ring row (Auto width: the full width).
+  readonly property real ringColumnSpacing: root.gap + (root.pack.cols > 1
+    ? Math.min(40, Tier.spread(root.ringAreaWidth, root.pack.cols, root.pack.blockWidth, root.gap).gap - root.gap) : 0)
+  readonly property real ringRowWidth: root.pack.cols * root.pack.blockWidth + (root.pack.cols - 1) * root.ringColumnSpacing
   readonly property real graphWidth: root.graphBeside ? root.innerWidth - root.ringAreaWidth - root.gap
-    : root.tier === "text" ? root.innerWidth : Math.min(root.innerWidth, root.pack.cols * root.pack.blockWidth + (root.pack.cols - 1) * root.gap + 2 * root.pack.blockWidth * 0.25)
+    : root.tier === "text" || root.widgetCardWidth <= 0 ? root.innerWidth : Math.min(root.innerWidth, root.ringRowWidth)
   // Everything centred as one block in the card.
   readonly property real contentHeight: (root.headerShown ? root.headerHeight + 4 : 0)
     + (root.graphBeside ? Math.max(root.ringAreaHeight, root.graphHeight)
@@ -290,7 +301,7 @@ BorderSurface {
         x: (root.ringAreaWidth - width) / 2
         y: root.graphBeside ? (body.height - height) / 2 : 0
         columns: root.pack.cols
-        columnSpacing: root.gap + (root.pack.cols > 1 ? Math.min(40, Tier.spread(root.ringAreaWidth, root.pack.cols, root.pack.blockWidth, root.gap).gap - root.gap) : 0)
+        columnSpacing: root.ringColumnSpacing
         rowSpacing: root.gap
 
         CircularGauge {

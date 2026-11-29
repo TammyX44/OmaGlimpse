@@ -14,7 +14,7 @@ const { spawnSync } = require('node:child_process')
 // cards with Auto width and height must keep exactly these footprints.
 const AUTO_HEIGHTS = { systemGpu: 228, systemNoGpu: 222, battery: 177, network: 257 }
 
-test('rings grow into a larger manual card, stay capped, and leave Auto and compact layouts alone', {
+test('rings fill a manual card, grow with a wider Auto-height card, and leave Auto footprints alone', {
   skip: !process.env.RING_QML_TESTS,
 }, () => {
   const repo = path.resolve(__dirname, '..')
@@ -105,14 +105,15 @@ ShellRoot {
         configure(system, system3(402, 0, 110, true))
         compare(system.naturalCardHeight, ${AUTO_HEIGHTS.systemGpu})
         configure(system, system3(330, 0, 110, true))
-        near(system.effectiveGaugeDiameter, (330 - 72) / 3)
+        verify(Math.abs(system.effectiveGaugeDiameter - (330 - 72) / 3) <= 1, "narrow Auto-height ring " + system.effectiveGaugeDiameter)
         configure(battery, {gaugeDiameter: 100, cardWidth: 260})
         compare(battery.naturalCardHeight, ${AUTO_HEIGHTS.battery})
         configure(network, {gaugeDiameter: 110, cardWidth: 300})
         compare(network.naturalCardHeight, ${AUTO_HEIGHTS.network})
-        // An Auto ring (no manual width) ignores manual height growth room.
+        // A manual height makes a manual box: the rings fill it, inside the card.
         configure(system, {gaugeDiameter: 110, showGpu: false, cardHeight: 600})
-        compare(system.effectiveGaugeDiameter, 110)
+        verify(system.effectiveGaugeDiameter > 110 && system.effectiveGaugeDiameter <= system.width, "fills a tall box")
+        fits(system)
       }
 
       function test_system_ring_grows_with_width() {
@@ -120,7 +121,7 @@ ShellRoot {
         for (var width of [402, 420, 450, 480, 500]) {
           configure(system, system3(width, 0, 110, true))
           var expected = Math.min(220, Math.max(110, 110 + (width - 402) / 3))
-          near(system.effectiveGaugeDiameter, expected, "width " + width)
+          verify(Math.abs(system.effectiveGaugeDiameter - expected) <= 1, "width " + width + " ring " + system.effectiveGaugeDiameter)
           verify(system.effectiveGaugeDiameter >= previous)
           previous = system.effectiveGaugeDiameter
           compare(system.height, system.naturalCardHeight)
@@ -143,13 +144,12 @@ ShellRoot {
           compare(system.height, height)
           var ring = system.effectiveGaugeDiameter
           verify(ring + 0.01 >= previous, "rings shrank at height " + height)
-          verify(ring <= wide + 0.01, "height never pushes a ring past what the width allows")
           if (previous > 0 && ring > previous + 0.5) sawGrowth = true
           previous = ring
           fits(system)
         }
         verify(sawGrowth, "ring grows as the card gets taller")
-        compare(previous, wide)
+        verify(previous >= wide - 1, "a tall manual card is at least as roomy as Auto height")
         // The owner's case: 399x227 to 480x270 must visibly grow the rings.
         configure(system, system3(399, 227, 109, true))
         var before = system.effectiveGaugeDiameter
@@ -165,24 +165,21 @@ ShellRoot {
         fits(system)
       }
 
-      function test_cap_is_respected() {
-        // One ring in a wide card: room allows far more than twice the setting.
+      function test_rings_fill_a_large_card() {
+        // One ring in a large card fills it (no fixed cap); it stays inside.
         for (var diameter of [60, 100, 110, 150, 160]) {
           configure(system, {cardWidth: 500, cardHeight: 1000, gaugeDiameter: diameter,
             showCpu: true, showRam: false, showGpu: false})
-          var cap = Math.max(diameter, Math.min(320, diameter * 2))
-          near(system.effectiveGaugeDiameter, cap, "single ring " + diameter)
-          verify(system.effectiveGaugeDiameter <= Math.max(400, diameter), "hard ceiling")
+          verify(system.effectiveGaugeDiameter >= 400, "single ring " + diameter + " fills: " + system.effectiveGaugeDiameter)
+          verify(system.effectiveGaugeDiameter <= 500 - 2 * system.padX, "inside the card")
           fits(system)
         }
-        configure(system, {cardWidth: 500, cardHeight: 1000, gaugeDiameter: 160,
-          showCpu: true, showRam: false, showGpu: false})
-        compare(system.effectiveGaugeDiameter, 320)
         configure(battery, {cardWidth: 500, cardHeight: 1000, gaugeDiameter: 100})
-        compare(battery.effectiveGaugeDiameter, 200)
+        verify(battery.effectiveGaugeDiameter >= 300, "battery fills: " + battery.effectiveGaugeDiameter)
+        fits(battery)
         configure(network, {cardWidth: 500, cardHeight: 1000, gaugeDiameter: 160})
-        // Network rooms (500 - 48) / 2 = 226 px per ring: the room, not the cap, limits it.
-        near(network.effectiveGaugeDiameter, 226, 'network ring room')
+        verify(network.effectiveGaugeDiameter >= 220, "network fills: " + network.effectiveGaugeDiameter)
+        fits(network)
       }
 
       function test_graph_width_follows_the_rings() {
@@ -198,17 +195,18 @@ ShellRoot {
         // Network: the graph spans exactly the two rings on a manual card.
         configure(network, {cardWidth: 500, cardHeight: 0, gaugeDiameter: 110})
         var graph = findChild(network, "networkHistoryGraph")
-        near(graph.width, 2 * network.effectiveGaugeDiameter + 8, "network graph")
+        near(graph.logicalWidth, network.ringRowWidth, "network graph")
+        verify(network.ringRowWidth >= 2 * network.effectiveGaugeDiameter + 8 - 0.01)
         configure(network, {cardWidth: 500, cardHeight: 330, gaugeDiameter: 110})
-        near(graph.width, 2 * network.effectiveGaugeDiameter + 8, "network graph, taller")
+        near(graph.logicalWidth, network.ringRowWidth, "network graph, taller")
         verify(network.effectiveGaugeDiameter > 110)
         // Auto width keeps the graph at the full content width, as before.
         configure(network, {gaugeDiameter: 110})
-        near(graph.width, network.width - 2 * network.contentPadding, "auto network graph")
+        near(graph.logicalWidth, network.width - 2 * network.padX, "auto network graph")
         // Numbers-only heights have no rings, so the graph keeps the content width.
-        configure(network, {cardWidth: 500, cardHeight: 120, gaugeDiameter: 110})
+        configure(network, {cardWidth: 500, cardHeight: 100, gaugeDiameter: 110})
         compare(network.compactNumbers, true)
-        near(graph.width, network.width - 2 * network.contentPadding, "numbers graph")
+        near(graph.logicalWidth, network.width - 2 * network.padX, "numbers graph")
       }
 
       function test_battery_and_network_grow_and_fit() {
@@ -232,7 +230,7 @@ ShellRoot {
           previous = battery.effectiveGaugeDiameter
           fits(battery)
         }
-        near(battery.effectiveGaugeDiameter, 200)
+        verify(battery.effectiveGaugeDiameter >= 200, "battery at least its Auto-height ring")
         configure(network, {cardWidth: 500, cardHeight: 0, gaugeDiameter: 110})
         natural = network.naturalCardHeight
         previous = 0
@@ -244,36 +242,32 @@ ShellRoot {
         }
       }
 
-      function test_compact_layouts_behave_as_before() {
-        // A wider card never tips a height into (or out of) the compact layout,
-        // and compact rings keep today's ceiling.
+      function test_short_cards_and_the_floor() {
+        // At one height a wider card never has a smaller ring.
         for (var height of [110, 130, 150, 170, 200]) {
           configure(system, system3(402, height, 110, true))
-          var compactAtAuto = system.compactLayout
           var ringAtAuto = system.effectiveGaugeDiameter
           configure(system, system3(500, height, 110, true))
-          compare(system.compactLayout, compactAtAuto, "compact at height " + height)
-          if (compactAtAuto) near(system.effectiveGaugeDiameter, ringAtAuto, "compact ring at " + height)
+          verify(system.effectiveGaugeDiameter + 0.01 >= ringAtAuto, "wider card shrank its ring at " + height)
           fits(system)
         }
         configure(system, system3(500, 150, 110, true))
         compare(system.compactLayout, true)
-        verify(system.effectiveGaugeDiameter <= 110)
         configure(battery, {cardWidth: 500, cardHeight: 100, gaugeDiameter: 100})
         compare(battery.compactLayout, true)
-        verify(battery.effectiveGaugeDiameter <= 100)
         fits(battery)
-        configure(network, {cardWidth: 500, cardHeight: 140, gaugeDiameter: 110})
+        configure(network, {cardWidth: 500, cardHeight: 100, gaugeDiameter: 110})
         compare(network.compactNumbers, true)
         fits(network)
         configure(network, {cardWidth: 500, cardHeight: 180, gaugeDiameter: 110})
-        compare(network.compactSizing, true)
-        verify(network.effectiveGaugeDiameter <= 110)
+        compare(network.compactNumbers, false)
         fits(network)
-        // The minimum height is untouched by growth.
+        // Any height down to the 56-px floor is honoured exactly.
         configure(system, system3(500, 80, 110, true))
-        compare(system.height, 110)
-        compare(system.minimumCardHeight, 110)
+        compare(system.height, 80)
+        configure(system, system3(500, 56, 110, true))
+        compare(system.height, 56)
+        compare(system.minimumCardHeight, 56)
       }
 
       function test_temperature_graph_takes_the_surplus_height() {

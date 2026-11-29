@@ -136,8 +136,8 @@ ShellRoot {
       function test_fixed_and_fit() {
         var graph = findChild(card, "networkHistoryGraph")
         verify(graph.visible)
-        verify(graph.width <= card.width - 40)
-        verify(card.effectiveGaugeDiameter * 2 + 8 <= card.width - 40)
+        verify(graph.logicalWidth <= card.width - 2 * card.padX + 0.01)
+        verify(card.effectiveGaugeDiameter * 2 + 8 <= card.width - 2 * card.padX + 0.01)
         var height = card.height
         card.config = {widgets: {networkSpeed: {interface: "test0", scaleMode: "fixed", scaleLimitMbps: 5, showHistory: false, cardWidth: 180}}}
         compare(card.scaleBytes, 5242880)

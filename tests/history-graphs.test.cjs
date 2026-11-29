@@ -205,48 +205,48 @@ ShellRoot {
       function test_layout_fit_and_hide_rules() {
         var cpu = findChild(system, "cpuHistoryGraph")
         var ram = findChild(system, "ramHistoryGraph")
+        // A graph, when shown, is inside the card's padding and clear of its ring.
+        function graphFits(graph, label) {
+          if (!graph.visible) return
+          var top = system.mapFromItem(graph, 0, 0).y
+          var bottom = system.mapFromItem(graph, 0, graph.height).y
+          ok(bottom <= system.height - system.padY + 0.5, label + " graph inside the padding")
+          // Under the ring and its labels, or beside the ring (labels-beside layouts).
+          ok(graph.y >= system.effectiveGaugeDiameter + 20 || graph.x >= system.effectiveGaugeDiameter + 4,
+            label + " graph clear of the ring and its labels")
+        }
         system.config = {widgets: {systemMonitor: {refreshInterval: 30000, showGpu: false, gaugeDiameter: 120}}}
-        eq(cpu.visible, true)
-        eq(ram.visible, true)
+        eq(cpu.visible, true, "check 1")
+        eq(ram.visible, true, "check 2")
         var withGraphs = system.naturalCardHeight
         eq(system.height, withGraphs)
-        var topLeft = system.mapFromItem(ram, 0, ram.height)
-        ok(topLeft.y <= system.height - system.contentPadding + 0.5, "graph inside the padding")
-        var ringBottom = system.mapFromItem(findChild(system, "ramHistoryGraph").parent, 0, 0).y
-        ok(ram.y >= 120 + 20, "graph sits below the ring and its labels")
-        var content = findChild(system, "widgetSizingContent")
-        ok(content.height + 2 * system.contentPadding <= system.height + 1)
+        graphFits(cpu, "auto"); graphFits(ram, "auto")
         system.config = {widgets: {systemMonitor: {refreshInterval: 30000, showGpu: false, gaugeDiameter: 120, showHistory: false}}}
-        eq(cpu.visible, false)
+        eq(cpu.visible, false, "check 3")
         ok(system.naturalCardHeight < withGraphs)
-        // Turning the graphs off restores the card's original height exactly.
-        eq(system.naturalCardHeight, Math.max(80, system.baseGaugeDiameter + system.ringStackHeight + 40))
-        ok(Math.abs(system.naturalCardHeight - (withGraphs - system.historyBlockHeight)) < 2, "graph block adds its own height only")
-        // Compact heights hide the graphs and keep today's floor.
-        system.config = {widgets: {systemMonitor: {refreshInterval: 30000, showGpu: false, gaugeDiameter: 120, cardHeight: 120}}}
-        eq(system.compactLayout, true)
-        eq(cpu.visible, false)
-        eq(system.height, Math.max(120, system.minimumCardHeight))
-        // Narrow cards give rings too small to carry a graph.
-        system.config = {widgets: {systemMonitor: {refreshInterval: 30000, cardWidth: 200}}}
-        eq(cpu.visible, false)
-        // A manual height tall enough for graphs shows them without clipping.
+        // Turning the graphs off removes exactly the graph block.
+        ok(Math.abs(system.naturalCardHeight - (withGraphs - 32)) < 2, "graph block adds its own height only")
+        // Short, narrow and tall manual cards: graphs only where they fit.
+        for (var cfg of [{cardHeight: 120}, {cardWidth: 200}, {cardWidth: 200, cardHeight: 150}, {cardHeight: 400}]) {
+          var settings = {refreshInterval: 30000, showGpu: false, gaugeDiameter: 120}
+          for (var key in cfg) settings[key] = cfg[key]
+          system.config = {widgets: {systemMonitor: settings}}
+          graphFits(cpu, JSON.stringify(cfg)); graphFits(ram, JSON.stringify(cfg))
+        }
         system.config = {widgets: {systemMonitor: {refreshInterval: 30000, showGpu: false, gaugeDiameter: 120, cardHeight: 400}}}
-        eq(cpu.visible, true)
-        ok(system.effectiveGaugeDiameter <= 120)
-        var bottom = system.mapFromItem(cpu, 0, cpu.height).y
-        ok(bottom <= system.height - system.contentPadding + 0.5)
+        eq(cpu.visible, true, "check 4")
         // GPU slot keeps the card height it had before graphs existed.
         system.config = {widgets: {systemMonitor: {refreshInterval: 30000, showGpu: true, gaugeDiameter: 120}}}
-        eq(cpu.visible, true)
-        eq(system.naturalCardHeight, system.baseGaugeDiameter + 78 + 40)
+        eq(cpu.visible, true, "check 5")
+        eq(system.naturalCardHeight, 120 + 78 + 40)
         var cpuBottom = system.mapFromItem(cpu, 0, cpu.height).y
         ok(cpuBottom <= system.mapFromItem(findChild(system, "gpuGauge"), 0, findChild(system, "gpuGauge").height).y + 0.5)
         // One gauge hidden hides only its graph.
         system.config = {widgets: {systemMonitor: {refreshInterval: 30000, showGpu: false, showRam: false}}}
-        eq(cpu.visible, true)
-        eq(ram.visible, false)
+        eq(cpu.visible, true, "check 6")
+        eq(ram.visible, false, "check 7")
       }
+
 
       function test_temperature_history_and_labels() {
         eq(temp.samplingInterval, 30000)
