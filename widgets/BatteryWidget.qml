@@ -417,6 +417,7 @@ BorderSurface {
       visible: root.profileError === ""
       font.family: Style.font.family
       font.pixelSize: (root.controlsBelow ? T.type.title : T.type.body) * root.k
+      font.weight: T.weight.semibold
       horizontalAlignment: root.tier === "stacked" ? Text.AlignHCenter : Text.AlignLeft
       verticalAlignment: Text.AlignVCenter
       maximumLineCount: 1
@@ -437,6 +438,7 @@ BorderSurface {
       visible: root.powerDetailShown && root.profileError === ""
       font.family: Style.font.family
       font.pixelSize: T.type.body * root.k
+      font.weight: T.weight.semibold
       horizontalAlignment: batterySummary.horizontalAlignment
       verticalAlignment: Text.AlignVCenter
       maximumLineCount: 1
@@ -457,6 +459,7 @@ BorderSurface {
       color: Theme.resolveStatusColor(Commons.Color.urgent)
       font.family: Style.font.family
       font.pixelSize: T.type.caption * root.k
+      font.weight: T.weight.semibold
       horizontalAlignment: batterySummary.horizontalAlignment
       verticalAlignment: Text.AlignVCenter
       maximumLineCount: 1
@@ -529,7 +532,7 @@ BorderSurface {
             color: parent.isActive2() ? root.accentColor : Theme.resolveMutedColor(root.textColor)
             font.family: Style.font.family
             font.pixelSize: T.type.label * root.k
-            font.weight: parent.isActive2() ? T.weight.semibold : T.weight.medium
+            font.weight: T.weight.semibold
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             maximumLineCount: 1

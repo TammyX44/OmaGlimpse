@@ -484,7 +484,7 @@ BorderSurface {
           color: Theme.resolveMutedColor(root.textColor)
           font.family: Style.font.family
           font.pixelSize: root.textFont
-          font.weight: T.weight.medium
+          font.weight: T.weight.semibold
         }
         Text {
           id: metricValue

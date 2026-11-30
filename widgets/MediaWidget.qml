@@ -688,6 +688,7 @@ BorderSurface {
           color: Theme.resolveMutedColor(root.textColor)
           font.family: Style.font.family
           font.pixelSize: root.compactMetadata ? T.type.caption : T.type.body
+          font.weight: T.weight.semibold
           height: 14
           lineHeightMode: Text.FixedHeight
           lineHeight: height
@@ -704,6 +705,7 @@ BorderSurface {
           color: Theme.resolveSecondaryColor(root.textColor)
           font.family: Style.font.family
           font.pixelSize: T.type.caption
+          font.weight: T.weight.semibold
           height: 14
           lineHeightMode: Text.FixedHeight
           lineHeight: height
@@ -791,6 +793,7 @@ BorderSurface {
         color: Theme.resolveSecondaryColor(root.textColor)
         font.family: Style.font.family
         font.pixelSize: T.type.caption
+        font.weight: T.weight.semibold
         width: Math.min(implicitWidth, parent.width * 0.22)
         height: 14
         elide: Text.ElideRight
@@ -807,6 +810,7 @@ BorderSurface {
         color: Theme.resolveSecondaryColor(root.textColor)
         font.family: Style.font.family
         font.pixelSize: T.type.caption
+        font.weight: T.weight.semibold
         width: Math.min(implicitWidth, parent.width * 0.22)
         height: 14
         elide: Text.ElideRight

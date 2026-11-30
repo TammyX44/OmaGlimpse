@@ -232,7 +232,7 @@ Item {
         color: root.limitText !== "" ? root.limitColor : root.accentColor
         font.family: Style.font.family
         font.pixelSize: T.type.caption
-        font.weight: T.weight.medium
+        font.weight: T.weight.semibold
       }
     }
   }

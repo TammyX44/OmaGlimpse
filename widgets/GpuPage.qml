@@ -64,6 +64,7 @@ Item {
     color: root.textColor
     font.family: Style.font.family
     font.pixelSize: (root.compact || root.diameter < 64 ? T.type.caption : T.type.body) * root.ts
+    font.weight: T.weight.semibold
     horizontalAlignment: Text.AlignHCenter
     elide: Text.ElideRight
   }
@@ -78,6 +79,7 @@ Item {
     color: root.subTextColor
     font.family: Style.font.family
     font.pixelSize: T.type.caption * root.ts
+    font.weight: T.weight.semibold
     horizontalAlignment: Text.AlignHCenter
     elide: Text.ElideRight
   }
@@ -92,6 +94,7 @@ Item {
     color: root.subTextColor
     font.family: Style.font.family
     font.pixelSize: T.type.caption * root.ts
+    font.weight: T.weight.semibold
     horizontalAlignment: Text.AlignHCenter
     elide: Text.ElideRight
   }

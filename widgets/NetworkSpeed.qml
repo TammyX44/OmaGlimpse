@@ -38,6 +38,7 @@ BorderSurface {
   readonly property bool fixedScale: widgetCfg.scaleMode === "fixed"
   readonly property real scaleBytes: fixedScale ? History.fixedScale(widgetCfg.scaleLimitMbps) : autoScale
   readonly property string scaleLabel: Model.formatSpeed(scaleBytes) + (fixedScale ? " ref" : " auto")
+  readonly property bool compactRingNumbers: effectiveGaugeDiameter < 80
   readonly property string interfaceFilter: String(root.widgetCfg.interface || "auto")
   readonly property real widgetGaugeDiameter: Number(root.widgetCfg.gaugeDiameter) || root.gaugeDiameter
   readonly property real widgetCardWidth: Number(root.widgetCfg.cardWidth) || 0
@@ -335,7 +336,7 @@ BorderSurface {
           value: Math.min(100, root.rxSpeed / root.scaleBytes * 100)
           animateValue: false
           label: "DOWN"
-          displayText: root.sampleReady ? Model.formatSpeed(root.rxSpeed) : "—"
+          displayText: root.sampleReady ? (root.compactRingNumbers ? Model.formatSpeedCompact(root.rxSpeed) : Model.formatSpeed(root.rxSpeed)) : "—"
           subLabel: root.sampleReady ? root.scaleLabel : root.sampleState
           labelSpacing: 8 * root.textScale
           textScale: root.textScale
@@ -350,7 +351,7 @@ BorderSurface {
           value: Math.min(100, root.txSpeed / root.scaleBytes * 100)
           animateValue: false
           label: "UP"
-          displayText: root.sampleReady ? Model.formatSpeed(root.txSpeed) : "—"
+          displayText: root.sampleReady ? (root.compactRingNumbers ? Model.formatSpeedCompact(root.txSpeed) : Model.formatSpeed(root.txSpeed)) : "—"
           subLabel: root.sampleReady ? root.scaleLabel : root.sampleState
           labelSpacing: 8 * root.textScale
           textScale: root.textScale
@@ -386,7 +387,7 @@ BorderSurface {
               color: Theme.resolveMutedColor(root.textColor)
               font.family: Style.font.family
               font.pixelSize: root.textFont
-              font.weight: T.weight.medium
+              font.weight: T.weight.semibold
             }
             Text {
               id: speedValue

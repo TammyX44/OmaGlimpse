@@ -258,6 +258,7 @@ BorderSurface {
       color: root.errorMessage !== "" ? Theme.resolveStatusColor(Commons.Color.urgent) : Theme.resolveMutedColor(root.textColor)
       font.family: Style.font.family
       font.pixelSize: T.type.body
+      font.weight: T.weight.semibold
     }
 
     // Whole rows only: the viewport is a whole number of rows and scrolling
@@ -365,6 +366,7 @@ BorderSurface {
               color: Theme.resolveMutedColor(root.textColor)
               font.family: Style.font.family
               font.pixelSize: T.type.caption
+              font.weight: T.weight.semibold
               horizontalAlignment: Text.AlignRight
               elide: Text.ElideLeft
               width: Math.max(0, parent.width - mountText.width - T.spacing.sm)
@@ -404,6 +406,7 @@ BorderSurface {
               color: Theme.resolveDimColor(root.textColor)
               font.family: Style.font.family
               font.pixelSize: T.type.caption
+              font.weight: T.weight.semibold
             }
           }
         }

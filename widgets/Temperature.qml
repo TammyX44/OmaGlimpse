@@ -475,7 +475,7 @@ BorderSurface {
           color: root.tempColor
           font.family: Style.font.family
           font.pixelSize: root.statusFontSize
-          font.weight: T.weight.medium
+          font.weight: T.weight.semibold
           font.letterSpacing: (root.compactLayout ? T.tracking.tight : T.tracking.wide) * Math.max(1, root.u)
           Behavior on color { ColorAnimation { duration: 300 } }
         }
@@ -531,7 +531,7 @@ BorderSurface {
               color: root.textColor
               font.family: Style.font.family
               font.pixelSize: root.detailFontSize
-              font.weight: T.weight.medium
+              font.weight: T.weight.semibold
             }
           }
         }
@@ -576,6 +576,7 @@ BorderSurface {
           color: Theme.resolveMutedColor(root.textColor)
           font.family: Style.font.family
           font.pixelSize: root.captionFontSize
+          font.weight: T.weight.semibold
         }
         Text {
           objectName: "temperatureHistoryRange"
@@ -586,6 +587,7 @@ BorderSurface {
           color: Theme.resolveMutedColor(root.textColor)
           font.family: Style.font.family
           font.pixelSize: root.captionFontSize
+          font.weight: T.weight.semibold
         }
       }
     }

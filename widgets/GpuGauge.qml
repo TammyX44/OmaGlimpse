@@ -236,6 +236,7 @@ Item {
       color: root.textColor
       font.family: Style.font.family
       font.pixelSize: T.type.body
+      font.weight: T.weight.semibold
     }
   }
   MouseArea {

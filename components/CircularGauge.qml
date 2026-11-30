@@ -173,7 +173,7 @@ Item {
     fontSizeMode: Text.Fit
     textFormat: Text.PlainText
     text: gauge.displayText !== "" ? gauge.displayText : (Math.round(gauge.displayedValue) + "%")
-    minimumPixelSize: 9
+    minimumPixelSize: 10
     color: gauge.textColor
     font.family: Style.font.family
     font.pixelSize: Math.max(T.type.label, gauge.diameter * 0.24)
@@ -196,7 +196,7 @@ Item {
     color: gauge.labelColor
     font.family: Style.font.family
     font.pixelSize: T.type.label * gauge.textScale
-    font.weight: T.weight.medium
+    font.weight: T.weight.semibold
     font.letterSpacing: T.tracking.wide * gauge.textScale
   }
 
@@ -216,5 +216,6 @@ Item {
     color: gauge.subTextColor
     font.family: Style.font.family
     font.pixelSize: T.type.caption * gauge.textScale
+    font.weight: T.weight.semibold
   }
 }
