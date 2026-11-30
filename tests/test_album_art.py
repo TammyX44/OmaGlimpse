@@ -499,7 +499,12 @@ class FetchTest(unittest.TestCase):
                     helper.wait(timeout=2)
                     child_stat = Path(f"/proc/{child_pid}/stat")
                     for _ in range(100):
-                        if not child_stat.exists() or child_stat.read_text().split()[2] == "Z":
+                        try:
+                            stat = child_stat.read_text()
+                        except (FileNotFoundError, ProcessLookupError):
+                            # The kernel can reap curl at any point during the read.
+                            break
+                        if stat.rpartition(")")[2].lstrip().startswith("Z "):
                             break
                         time.sleep(0.02)
                     else:
