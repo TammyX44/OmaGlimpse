@@ -870,13 +870,17 @@ PanelWindow {
 
   // Collect all card rectangles (x, y, width, height) except the one being dragged.
   // Searches both auto and manual repeaters.
-  function getAllCardRects(excludeWidgetId) {
+  // Rects of the other cards. `shownOnly` leaves out cards hidden by their
+  // workspace rule: dragging and resizing must not bump into or snap to a
+  // card the user cannot see. Layout checks still count every card, since a
+  // hidden card keeps its place for the workspaces it shows on.
+  function getAllCardRects(excludeWidgetId, shownOnly) {
     var rects = []
     var autoIds = root.autoLayoutIds
     for (var i = 0; i < autoIds.length; i++) {
       if (autoIds[i] === excludeWidgetId) continue
       var loader = autoRepeater.itemAt(i)
-      if (loader && loader.item) {
+      if (loader && loader.item && !(shownOnly && !loader.item.workspaceShown)) {
         rects.push({
           widgetId: autoIds[i],
           x: loader.item.x, y: loader.item.y,
@@ -888,7 +892,7 @@ PanelWindow {
     for (var j = 0; j < manualIds.length; j++) {
       if (manualIds[j] === excludeWidgetId) continue
       var mloader = manualRepeater.itemAt(j)
-      if (mloader && mloader.item) {
+      if (mloader && mloader.item && !(shownOnly && !mloader.item.workspaceShown)) {
         rects.push({
           widgetId: manualIds[j],
           x: mloader.item.x, y: mloader.item.y,
@@ -914,7 +918,7 @@ PanelWindow {
   // Tries: original position, then shifted in each direction, then clamped.
   // Optimized to avoid creating temporary objects in the inner loop.
   function resolveDragCollision(widgetId, desiredX, desiredY, cardW, cardH) {
-    var others = getAllCardRects(widgetId)
+    var others = getAllCardRects(widgetId, true)
     if (others.length === 0) return { x: desiredX, y: desiredY }
 
     var gap = root.cardSpacing
@@ -1536,7 +1540,7 @@ PanelWindow {
         root.dragInProgress = true
         root.resizingId = card.widgetId
         card.resizeSession = { start: start, converted: converted !== null, last: null, lastKey: "", matchKey: "",
-          neighbours: root.getAllCardRects(card.widgetId),
+          neighbours: root.getAllCardRects(card.widgetId, true),
           limits: { minWidth: minWidth, maxWidth: usableW, minHeight: minHeight, maxHeight: usableH,
             bounds: { left: 0, top: root.barOffset, right: root.width, bottom: root.height - root.dockOffset } } }
       }
@@ -1738,7 +1742,7 @@ PanelWindow {
             var options = root.shallowClone(root.config.editor || {})
             options.gap = root.cardSpacing
             var snapped = Layout.snapPosition({ x: newX, y: newY, width: card.width, height: card.height },
-              root.getAllCardRects(card.widgetId), { left: 0, top: root.barOffset, right: root.width,
+              root.getAllCardRects(card.widgetId, true), { left: 0, top: root.barOffset, right: root.width,
                 bottom: root.height - root.dockOffset }, options)
             // Resolve collisions with other cards
             var resolved = root.resolveDragCollision(card.widgetId, snapped.x, snapped.y, card.width, card.height)

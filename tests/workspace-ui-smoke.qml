@@ -116,6 +116,21 @@ ShellRoot {
       compare(desktop.activeWorkspace, -1)
       for (var id of ["systemMonitor", "media", "battery", "topProcesses"]) verify(shown(id), id)
     }
+    function test_j_hidden_cards_do_not_block_or_snap_a_dragged_card() {
+      setWorkspace(4) // topProcesses (rule 1, 2) is hidden here
+      verify(hidden("topProcesses"))
+      var top = card("topProcesses")
+      var ids = function(list) { return list.map(function(r) { return r.widgetId }) }
+      verify(ids(desktop.getAllCardRects("battery", true)).indexOf("topProcesses") === -1)
+      verify(ids(desktop.getAllCardRects("battery")).indexOf("topProcesses") !== -1, "layout checks still see it")
+      // Dropping a card right onto the hidden card's slot is not pushed away.
+      var spot = desktop.resolveDragCollision("battery", top.x, top.y, 200, 120)
+      compare(spot.x, top.x); compare(spot.y, top.y)
+      setWorkspace(1)
+      verify(shown("topProcesses"))
+      spot = desktop.resolveDragCollision("battery", top.x, top.y, 200, 120)
+      verify(spot.x !== top.x || spot.y !== top.y, "a visible card still pushes")
+    }
     function test_i_gpu_collector_ignores_cards_hidden_by_a_rule() {
       gpu.systemShown = true; gpu.temperatureShown = true
       compare(gpu.pollingEnabled, true)
