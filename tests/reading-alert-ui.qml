@@ -36,6 +36,8 @@ ShellRoot {
     function card(id) { return desktop.cardItemFor(id) }
     function item(id) { return card(id).widgetItem }
     function rim(id) { return findChild(card(id), "alertRim") }
+    function tint(id) { return findChild(rim(id), "alertTint") }
+    function dot(id) { return findChild(rim(id), "alertDot") }
     function alert(id, name) { return findChild(item(id), name) }
     function same(a, b) { return Math.abs(a.r - b.r) < 0.01 && Math.abs(a.g - b.g) < 0.01 && Math.abs(a.b - b.b) < 0.01 }
     // Simulated /proc/stat: every reading adds `v` busy and 100 - v idle
@@ -109,6 +111,7 @@ ShellRoot {
       for (var id of ["systemMonitor", "temperature", "diskUsage"]) {
         compare(card(id).alertLevel, 0, id)
         compare(rim(id).visible, false, id)
+        compare(rim(id).opacity, 0, id)
       }
     }
     function test_b_a_brief_spike_stays_quiet() {
@@ -126,9 +129,17 @@ ShellRoot {
       holdCpu(97, 900)
       compare(c.alertLevel, 2)
       tryVerify(function() { return rim("systemMonitor").opacity > 0.99 }, 2000)
-      verify(same(rim("systemMonitor").border.color, Commons.Color.urgent), "red is the theme's urgent colour, from the first frame")
+      verify(same(rim("systemMonitor").tone, Commons.Color.urgent), "red is the theme's urgent colour, from the first frame")
+      verify(same(dot("systemMonitor").color, Commons.Color.urgent), "the status dot uses the theme urgent colour")
+      verify(same(tint("systemMonitor").color, Commons.Color.urgent) || same(tint("systemMonitor").color, rim("systemMonitor").tone), "tint hue is the urgent colour")
+      verify(Math.abs(tint("systemMonitor").color.a - 0.07) < 0.005, "critical tint alpha is 0.07")
+      compare(dot("systemMonitor").width, 6)
+      compare(dot("systemMonitor").height, 6)
+      compare(rim("systemMonitor").border, undefined, "no border or outline is part of the alert contract")
       compare(rim("systemMonitor").width, c.width)
       compare(rim("systemMonitor").height, c.height)
+      compare(tint("systemMonitor").width, c.width)
+      compare(tint("systemMonitor").height, c.height)
       compare([c.x, c.y, c.width, c.height, sm.width, sm.height].join(), [x, y, w, h, iw, ih].join(), "layout unchanged")
       // Recovers, with the release delay, and fades out still red.
       holdCpu(30, 150)
@@ -142,6 +153,8 @@ ShellRoot {
       holdRam(93, 600)
       compare(card("systemMonitor").alertLevel, 1)
       verify(same(rim("systemMonitor").tone, Commons.Color.warning), "amber is the theme's warning colour")
+      verify(Math.abs(tint("systemMonitor").color.a - 0.04) < 0.005, "warning tint alpha is 0.04")
+      verify(same(dot("systemMonitor").color, Commons.Color.warning), "amber dot uses the theme warning colour")
       holdRam(89, 500) // inside the 2-point margin under 90
       compare(card("systemMonitor").alertLevel, 1)
       holdRam(60, 500)
@@ -248,6 +261,9 @@ ShellRoot {
         compare(Math.round(c.height), size[1])
         compare(rim("systemMonitor").width, c.width)
         compare(rim("systemMonitor").height, c.height)
+        var expectedInset = c.height < 80 ? 6 : 10
+        compare(Math.round(rim("systemMonitor").width - (dot("systemMonitor").x + dot("systemMonitor").width)), expectedInset, "dot right inset at " + size.join("x"))
+        compare(Math.round(dot("systemMonitor").y), expectedInset, "dot top inset at " + size.join("x"))
         holdCpu(10, 600)
       }
       holdCpu(97, 700)

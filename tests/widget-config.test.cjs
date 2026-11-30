@@ -13,10 +13,32 @@ test('battery power defaults on and explicit false survives', () => {
   assert.equal(config.parseConfig('{"widgets":{"temperature":{"unit":"kelvin"}}}').widgets.temperature.unit, 'celsius')
 })
 test('legacy global keys migrate before default merge', () => {
-  assert.equal(config.parseConfig('{"blurIntensity":80}').global.blurIntensity, 80)
-  assert.equal(config.parseConfig('{"blurIntensity":80,"global":{"blurIntensity":30}}').global.blurIntensity, 30)
-  assert.equal(config.parseConfig('{"blurEnabled":false,"cardRadius":0}').global.blurEnabled, false)
   assert.equal(config.parseConfig('{"cardRadius":0}').global.cardRadius, 0)
+  assert.equal(config.parseConfig('{"blurIntensity":80}').global.materialStrength, 80)
+  assert.equal(config.parseConfig('{"blurIntensity":80,"global":{"blurIntensity":30}}').global.materialStrength, 30)
+  assert.equal(config.parseConfig('{"blurEnabled":false}').global.cardStyle, 'flat')
+})
+
+test('blur settings migrate to card style and material strength exactly once', () => {
+  const migrated = config.parseConfig('{"global":{"blurEnabled":false,"blurIntensity":82,"cardRadius":12},"widgets":{"battery":{"cardWidth":280}}}')
+  assert.equal(migrated.global.cardStyle, 'flat')
+  assert.equal(migrated.global.materialStrength, 82)
+  assert.equal(migrated.global.cardRadius, 12)
+  assert.equal(migrated.widgets.battery.cardWidth, 280)
+  assert.equal(Object.hasOwn(migrated.global, 'blurEnabled'), false)
+  assert.equal(Object.hasOwn(migrated.global, 'blurIntensity'), false)
+
+  const explicit = config.parseConfig('{"global":{"blurEnabled":false,"cardStyle":"liquid","materialStrength":35}}')
+  assert.equal(explicit.global.cardStyle, 'liquid', 'an explicit new style beats the legacy blur switch')
+  assert.equal(explicit.global.materialStrength, 35)
+
+  const defaults = config.defaultConfig()
+  assert.equal(defaults.global.cardStyle, 'frosted')
+  assert.equal(defaults.global.materialStrength, 55)
+  assert.equal(config.parseConfig('{}').global.cardStyle, 'frosted')
+  assert.equal(config.parseConfig('{"global":{"cardStyle":"mirrored","materialStrength":400}}').global.cardStyle, 'frosted')
+  assert.equal(config.parseConfig('{"global":{"materialStrength":400}}').global.materialStrength, 100)
+  assert.equal(config.parseConfig('{"global":{"materialStrength":-2}}').global.materialStrength, 0)
 })
 test('parse result rejects malformed configuration rather than replacing it', () => {
   for (const raw of ['{', '[]', 'null', '{"global":[]}', '{"widgets":{"battery":false}}'])

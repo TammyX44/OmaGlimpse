@@ -13,6 +13,7 @@ import "lib/SizeTier.js" as Tier
 import "lib/WidgetSizing.js" as Sizing
 import "lib/LayoutProfiles.js" as Profiles
 import "lib/WorkspaceRules.js" as Workspaces
+import "lib/GlassTokens.js" as Glass
 import "widgets"
 import "components"
 import "settings"
@@ -438,48 +439,32 @@ PanelWindow {
     Region { item: root.cardLoadCounter >= 0 ? root.interactiveCardItemFor("temperature") : null }
   }
 
-  // Liquid glass: blur only behind the cards, not the whole screen.
-  // The blurRegionItem is an invisible Item that contains a Rectangle
-  // for each card at its current position. The BackgroundEffect blurs
-  // only the regions covered by these rectangles.
-  // blurIntensity (0-100) controls how strong the blur is — exposed
-  // in the settings panel as a slider.
-  property real blurIntensity: root.config && root.config.global
-    ? Number(root.config.global.blurIntensity) : 50
-  property bool blurEnabled: root.config && root.config.global
-    ? root.config.global.blurEnabled !== false : true
+  // Frosted/liquid cards ask the compositor to blur only their own rounded
+  // rectangles, never the whole fullscreen layer. Region does not inspect
+  // child Items, so these are nested Region objects rather than Rectangles in
+  // a container. `item:` is live: moving, resizing, scaling and removing a
+  // card updates or removes its region. Hidden workspace cards contribute no
+  // region; click-through but visible cards still do.
+  readonly property string cardStyle: Glass.normalizeStyle(root.config && root.config.global
+    ? root.config.global.cardStyle : Glass.DEFAULT_STYLE)
+  readonly property real materialStrength: Glass.normalizeStrength(root.config && root.config.global
+    ? root.config.global.materialStrength : Glass.DEFAULT_STRENGTH)
+  readonly property bool glassEnabled: root.cardStyle !== Glass.STYLE_FLAT
 
-  BackgroundEffect.blurRegion: Region {
-    item: blurRegionItem
+  function blurCardItemFor(widgetId) {
+    var card = root.cardItemFor(widgetId)
+    if (!card || !root.glassEnabled || !card.visible || !card.workspaceShown) return null
+    return card
   }
 
-  Item {
-    id: blurRegionItem
-    visible: false
-    Repeater {
-      model: root.autoLayoutIds.concat(root.manualLayoutIds)
-      Rectangle {
-        required property string modelData
-        property var cardLoader: {
-          // Find the card Item for this widgetId
-          for (var i = 0; i < autoRepeater.count; i++) {
-            var l = autoRepeater.itemAt(i)
-            if (l && l.item && l.item.widgetId === modelData) return l.item
-          }
-          for (var i = 0; i < manualRepeater.count; i++) {
-            var l = manualRepeater.itemAt(i)
-            if (l && l.item && l.item.widgetId === modelData) return l.item
-          }
-          return null
-        }
-        x: cardLoader ? cardLoader.x : 0
-        y: cardLoader ? cardLoader.y : 0
-        width: cardLoader ? cardLoader.width : 0
-        height: cardLoader ? cardLoader.height : 0
-        radius: root.cardRadius
-        visible: cardLoader !== null && root.blurEnabled && cardLoader.visible
-      }
-    }
+  BackgroundEffect.blurRegion: Region {
+    Region { item: root.cardLoadCounter >= 0 ? root.blurCardItemFor("systemMonitor") : null; radius: root.cardRadius }
+    Region { item: root.cardLoadCounter >= 0 ? root.blurCardItemFor("battery") : null; radius: root.cardRadius }
+    Region { item: root.cardLoadCounter >= 0 ? root.blurCardItemFor("media") : null; radius: root.cardRadius }
+    Region { item: root.cardLoadCounter >= 0 ? root.blurCardItemFor("topProcesses") : null; radius: root.cardRadius }
+    Region { item: root.cardLoadCounter >= 0 ? root.blurCardItemFor("networkSpeed") : null; radius: root.cardRadius }
+    Region { item: root.cardLoadCounter >= 0 ? root.blurCardItemFor("diskUsage") : null; radius: root.cardRadius }
+    Region { item: root.cardLoadCounter >= 0 ? root.blurCardItemFor("temperature") : null; radius: root.cardRadius }
   }
 
   FileView {
@@ -707,14 +692,14 @@ PanelWindow {
   }
 
   // Handles flat global keys (cardRadius, gaugeDiameter, cardSpacing,
-  // blurEnabled, blurIntensity) by writing into config.global, and
+  // cardStyle, materialStrength) by writing into config.global, and
   // top-level keys (layout, themeMode) by writing directly on config.
   function updateGlobalConfig(key, value) {
     if (root.layoutSwitchPending && key === "cardSpacing") return
     if (key === "cardSpacing") root.recordLayoutChange("cardSpacing")
     var c = shallowClone(root.config)
     if (key === "cardRadius" || key === "gaugeDiameter" || key === "cardSpacing"
-        || key === "blurEnabled" || key === "blurIntensity"
+        || key === "cardStyle" || key === "materialStrength"
         || key === "gaugeColorMode" || key === "readingAlerts") {
       c.global = shallowClone(c.global || {})
       c.global[key] = value
@@ -1293,8 +1278,10 @@ PanelWindow {
     item.widgetId = widgetId
     item.config = root.zoomedConfig(widgetId, root.resizingId === widgetId && root.resizePreviewConfig ? root.resizePreviewConfig : root.config)
     item.transformOrigin = Item.TopLeft
-    item.cardColor = root.resolvedCardBg
-    item.borderColor = root.resolvedBorder
+    // The wrapper owns the visible card surface. Keeping the widget root
+    // transparent lets content draw over either the flat surface or glass.
+    item.cardColor = "transparent"
+    item.borderColor = "transparent"
     item.textColor = root.resolvedText
     item.accentColor = root.resolvedAccent
     item.cardRadius = root.cardRadius
@@ -1473,6 +1460,25 @@ PanelWindow {
         opacity: 0.8
       }
 
+      // Card surfaces are owned by the wrapper rather than by the widget
+      // itself. That keeps one flat/glass implementation for every card and
+      // lets the alert tint sit above the surface but below the content.
+      BorderSurface {
+        anchors.fill: parent
+        visible: root.cardStyle === Glass.STYLE_FLAT
+        color: root.resolvedCardBg
+        borderSpec: Border.surfaceSpec("widget", "border", root.resolvedBorder, 1)
+        radius: root.cardRadius
+      }
+
+      GlassSurface {
+        anchors.fill: parent
+        radius: root.cardRadius
+        styleName: root.cardStyle
+        strength: root.materialStrength
+        baseColor: root.resolvedCardBg
+      }
+
       // Sustained-reading highlight (lib/ReadingAlert.js): the rim warms while
       // the card's main reading stays high. Drawn over the card, so nothing
       // inside it moves; below the edit-mode border.
@@ -1481,7 +1487,6 @@ PanelWindow {
       AlertRim {
         anchors.fill: parent
         radius: root.cardRadius
-        z: 1
         level: card.alertLevel
       }
 

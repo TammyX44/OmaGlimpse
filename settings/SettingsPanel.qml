@@ -492,35 +492,60 @@ PanelWindow {
             }
           }
 
-          // Liquid glass blur toggle
-          Toggle {
+          // Card style
+          Row {
             width: parent.width
-            label: "Liquid glass blur"
-            description: "Blur the wallpaper behind cards for a frosted glass effect."
-            checked: panel.globalBool("blurEnabled", true)
-            onClicked: panel.globalConfigChanged("blurEnabled", !panel.globalBool("blurEnabled", true))
+            spacing: 12
+            height: 36
+
+            Text {
+              textFormat: Text.PlainText
+              text: "Card Style"
+              color: panel.textColor
+              font.family: Style.font.family
+              font.pixelSize: 13
+              width: 120
+              anchors.verticalCenter: parent.verticalCenter
+            }
+
+            WidgetDropdown {
+              width: parent.width - 120 - 12
+              height: 36
+              label: "Card style"
+              showLabel: false
+              value: (panel.config.global && panel.config.global.cardStyle) || "frosted"
+              hostActive: panel.visible
+              dismissRevision: panel.menuRevision
+              options: [
+                { value: "flat", label: "Flat" },
+                { value: "frosted", label: "Frosted" },
+                { value: "liquid", label: "Liquid" }
+              ]
+              onChanged: function(value) { panel.globalConfigChanged("cardStyle", value) }
+            }
           }
 
-          // Sustained-reading highlight, all cards (each card can opt out)
-          Toggle {
-            objectName: "readingAlertsToggle"
+          Text {
             width: parent.width
-            label: "Warn on sustained high readings"
-            description: "A card's rim turns amber, then red, when CPU, memory, temperature or disk use stays high, or the battery stays low, for 5 seconds. Brief spikes stay quiet."
-            checked: panel.globalBool("readingAlerts", true)
-            onClicked: panel.globalConfigChanged("readingAlerts", !panel.globalBool("readingAlerts", true))
+            text: "Hyprland owns blur size and passes; Material strength controls only the card tint, which stays readable without blur."
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            color: Qt.rgba(panel.textColor.r, panel.textColor.g, panel.textColor.b, 0.65)
+            font.family: Style.font.family
+            font.pixelSize: 11
+            bottomPadding: 4
           }
 
-          // Blur intensity slider
+          // Material strength slider
           Column {
             width: parent.width
             spacing: 4
             height: 58
-            visible: panel.globalBool("blurEnabled", true)
+            visible: ((panel.config.global && panel.config.global.cardStyle) || "frosted") !== "flat"
 
             Text {
               textFormat: Text.PlainText
-              text: "Glass transparency"
+              text: "Material strength"
               color: panel.textColor
               font.family: Style.font.family
               font.pixelSize: 12
@@ -537,17 +562,17 @@ PanelWindow {
               PanelSlider {
                 width: parent.width - 50 - 12
                 height: 36
-                value: panel.globalValue("blurIntensity", 50)
+                value: panel.globalValue("materialStrength", 55)
                 minimum: 0
                 maximum: 100
                 step: 5
                 integer: true
-                onMoved: panel.globalConfigChanged("blurIntensity", Math.round(value))
+                onMoved: panel.globalConfigChanged("materialStrength", Math.round(value))
               }
 
               Text {
                 textFormat: Text.PlainText
-                text: panel.globalValue("blurIntensity", 50) + "%"
+                text: panel.globalValue("materialStrength", 55) + "%"
                 width: 50
                 color: Qt.rgba(panel.textColor.r, panel.textColor.g, panel.textColor.b, 0.65)
                 font.family: Style.font.family
@@ -555,6 +580,16 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
               }
             }
+          }
+
+          // Sustained-reading highlight, all cards (each card can opt out)
+          Toggle {
+            objectName: "readingAlertsToggle"
+            width: parent.width
+            label: "Warn on sustained high readings"
+            description: "A subtle card tint and status dot turn amber, then red, when CPU, memory, temperature or disk use stays high, or the battery stays low, for 5 seconds. Brief spikes stay quiet."
+            checked: panel.globalBool("readingAlerts", true)
+            onClicked: panel.globalConfigChanged("readingAlerts", !panel.globalBool("readingAlerts", true))
           }
 
           // Gauge color mode — global default

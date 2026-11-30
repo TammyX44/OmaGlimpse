@@ -51,7 +51,7 @@ test('serialized snapshots restore all card heights and preserve unrelated confi
   changed.widgets.systemMonitor.gpuDevice='pci'
   changed.widgets.media.customSetting={ retained:true }
   changed.colors.accent='#abcdef'
-  changed.global.blurIntensity=80
+  changed.global.materialStrength=80
   changed.editor.gridSize=16
   changed.namedLayouts.Work=saved
   changed.monitorLayouts.docked=saved

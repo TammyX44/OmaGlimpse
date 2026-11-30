@@ -20,13 +20,13 @@
 
 ## Highlights
 
-- **Follows your Omarchy theme.** Colors update with the theme, or switch on custom colors, opacity and blur in settings.
+- **Follows your Omarchy theme.** Colors update with the theme, or switch on custom colors, opacity and card material in settings.
 - **Seven cards.** System monitor, battery and power, media, top processes, network, disks and temperatures. Four are on by default.
 - **Multi-GPU aware.** One GPU gauge cycles through every detected GPU by scroll, drag, arrow keys or hover arrows. Intel, NVIDIA and AMD readings are supported.
 - **Monitor-aware layouts.** Each monitor setup remembers its own layout. Save named layouts such as Work or Gaming.
 - **Sizes that adapt.** Width and height sliders each have an **Auto** reset, and in edit mode you can drag a card's edges and corners. Every card re-lays itself out to fill whatever size you give it, from 120 x 56 px up.
 - **Per-workspace cards.** Show a card only on the workspaces you list, such as `1, 3-5`. Hidden cards stop sampling.
-- **Warns when a reading stays high.** A card's rim warms to amber, then red, when its main reading stays high for a few seconds.
+- **Warns when a reading stays high.** A small status dot and subtle tint turn amber, then red, when a card's main reading stays high for a few seconds.
 - **Light on resources.** Collectors pause while the session is locked, the display is off or the overlay is hidden, and slow down in power-saver mode.
 - **Safe by design.** Remote album art is size-limited and sanitized, and settings paste is bounded and never watches the clipboard. The plugin installs no packages and asks for no elevated privileges.
 
@@ -43,6 +43,16 @@
 | **Temperature** | CPU and GPU sensors and fan speed where available, with a one-minute trend of the hottest sensor. Off by default. | CPU, GPU and fan toggles, trend line on or off, Celsius or Fahrenheit. |
 
 Every card can also be moved, resized, given an opacity and, optionally, set to **click-through** so it ignores mouse input.
+
+## Card style
+
+Cards have three global material styles in settings:
+
+- **Flat** — the classic translucent card surface.
+- **Frosted** — the default. Hyprland blurs what is behind each rounded card, and the plugin adds a restrained theme-coloured tint, top highlight and 1 px inner edge.
+- **Liquid** — the same frosted blur with a slightly clearer tint, stronger edge light and a faint inner contour. It is intentionally restrained: no moving glare or lensing shader.
+
+**Material strength** adjusts the plugin's tint/material, not Hyprland's blur radius. Blur size, passes, noise, brightness, contrast and vibrancy remain your Hyprland `decoration.blur` settings (Omarchy already enables blur by default). Quickshell cannot report whether the compositor accepted the blur request, so Frosted and Liquid keep enough tint to remain readable even when compositor blur is unavailable; there are no animated effects to disable for reduced motion. Older `blurEnabled` / `blurIntensity` settings migrate automatically to Flat/Frosted and Material strength.
 
 ## Screenshots
 
@@ -169,7 +179,7 @@ Each card's expanded settings have a **Workspaces** field. Type workspace number
 
 &nbsp;
 
-When a card's main reading stays high, its rim and a faint wash across the card turn amber, and red if it gets worse. It is drawn over the card without moving anything or hiding any content, at every card size, with trends, in edit mode and with workspace rules. Colours come from your theme (its warning and urgent colours), and red is also thicker and stronger so the two levels differ without relying on colour. Fades follow the shell's reduced-motion setting.
+When a card's main reading stays high, a subtle tint across the card and one 6 px status dot in the top-right corner turn amber, and red if it gets worse. There is no outline or glow. The tint is drawn above the card surface but below the content, so it does not dim readings, and the indicator works at every card size, with trends, in edit mode and with workspace rules. Colours come from your theme (its warning and urgent colours), and red has a slightly stronger tint so the two levels differ without relying on colour alone. Fades follow the shell's reduced-motion setting; with reduced motion the static dot is the state indicator.
 
 | Card | Reading | Amber at | Red at | Amber / red settle back at |
 | --- | --- | --- | --- | --- |
@@ -181,7 +191,7 @@ When a card's main reading stays high, its rim and a faint wash across the card 
 
 Amber and red are at or above the value shown (CPU, memory, temperature, disk), settling back at or below the last column; the battery is the other way round. A level appears only after the reading has stayed past its threshold for **5 seconds**, so a brief spike stays quiet, and leaves only after it has stayed back past the threshold by the margin shown for **3 seconds**, so a reading hovering on a line does not flicker. System Monitor shows the worse of CPU and memory. A reading that is unavailable (a dash on the card) is not counted as low or high: it never starts a warning, and a warning that is showing settles back after 3 seconds without a reading, for example when the battery goes on the charger. A card hidden by a workspace rule or paused with the overlay starts calm when it comes back.
 
-It is on by default. Turn it off for every card under the global **Warn on sustained high readings** setting, or for one card in that card's settings. The settings are saved as `global.readingAlerts` and `widgets.<card>.readingAlert`, and older files without them have the warning on. The logic lives in `lib/ReadingAlert.js` and has unit tests; the rim is drawn by `components/AlertRim.qml`.
+It is on by default. Turn it off for every card under the global **Warn on sustained high readings** setting, or for one card in that card's settings. The settings are saved as `global.readingAlerts` and `widgets.<card>.readingAlert`, and older files without them have the warning on. The logic lives in `lib/ReadingAlert.js` and has unit tests; the tint and dot are drawn by `components/AlertRim.qml`.
 
 </details>
 
