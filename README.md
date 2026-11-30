@@ -24,7 +24,9 @@
 - **Seven cards.** System monitor, battery and power, media, top processes, network, disks and temperatures. Four are on by default.
 - **Multi-GPU aware.** One GPU gauge cycles through every detected GPU by scroll, drag, arrow keys or hover arrows. Intel, NVIDIA and AMD readings are supported.
 - **Monitor-aware layouts.** Each monitor setup remembers its own layout. Save named layouts such as Work or Gaming.
-- **Sizes that adapt.** Width and height sliders each have an **Auto** reset. Short cards switch to compact layouts instead of stretching.
+- **Sizes that adapt.** Width and height sliders each have an **Auto** reset, and in edit mode you can drag a card's edges and corners. Every card re-lays itself out to fill whatever size you give it, from 120 x 56 px up.
+- **Per-workspace cards.** Show a card only on the workspaces you list, such as `1, 3-5`. Hidden cards stop sampling.
+- **Warns when a reading stays high.** A card's rim warms to amber, then red, when its main reading stays high for a few seconds.
 - **Light on resources.** Collectors pause while the session is locked, the display is off or the overlay is hidden, and slow down in power-saver mode.
 - **Safe by design.** Remote album art is size-limited and sanitized, and settings paste is bounded and never watches the clipboard. The plugin installs no packages and asks for no elevated privileges.
 
@@ -149,11 +151,46 @@ Auto sizes, and cards with only a width set, keep their classic look (rings grow
 </details>
 
 <details>
+<summary><strong>Show on workspaces</strong></summary>
+
+&nbsp;
+
+Each card's expanded settings have a **Workspaces** field. Type workspace numbers and ranges such as `1, 3-5` (numbers 1 to 99, in any order, separated by commas or spaces) and the card shows only on those Hyprland workspaces; it fades out when you leave them and back in when you return. Press Enter or leave the field to save. Text that is not understood is not saved: the field names what it could not read and keeps the last good rule. **All** (or an empty field) shows the card everywhere, which is also what older config files without the setting do.
+
+- A card never vanishes because the workspace is unknown: with no workspace information, or on a special workspace such as the scratchpad, every card shows. A card ruled to `6` stays hidden on workspace 100, which a rule cannot list.
+- A card hidden by its rule stops its own sampling. A collector shared between cards (such as the GPU collector used by System Monitor and Temperature) keeps running while any card that needs it is visible. A card shown again starts from fresh readings and, for the sustained-reading warning, from calm.
+- Cards hidden by a rule do not block or snap a card you are dragging. Edit mode still follows the rule, so a card ruled to other workspaces is not shown while you edit here.
+- The rule is saved per card as a list of numbers (`"workspaces": [1, 3, 4, 5]`).
+
+</details>
+
+<details>
+<summary><strong>Sustained high-reading warning</strong></summary>
+
+&nbsp;
+
+When a card's main reading stays high, its rim and a faint wash across the card turn amber, and red if it gets worse. It is drawn over the card without moving or covering anything, at every card size, with trends, in edit mode and with workspace rules. Colours come from your theme (its warning and urgent colours), and red is also thicker and stronger so the two levels differ without relying on colour. Fades follow the shell's reduced-motion setting.
+
+| Card | Reading | Amber at | Red at | Amber / red settle back at |
+| --- | --- | --- | --- | --- |
+| System Monitor | CPU | 85% | 95% | 80% / 90% |
+| System Monitor | Memory | 90% | 96% | 88% / 94% |
+| Temperature | Hottest enabled sensor (always compared in Celsius) | 78 °C | 85 °C (the card's "Critical") | 75 °C / 82 °C |
+| Disk Usage | Fullest filesystem | 90% | 97% | 89% / 96% |
+| Battery & Power | Charge, only while discharging | 20% or lower | 10% or lower | 22% / 12% or higher |
+
+Amber and red are at or above the value shown (CPU, memory, temperature, disk), settling back at or below the last column; the battery is the other way round. A level appears only after the reading has stayed past its threshold for **5 seconds**, so a brief spike stays quiet, and leaves only after it has stayed back past the threshold by the margin shown for **3 seconds**, so a reading hovering on a line does not flicker. System Monitor shows the worse of CPU and memory. A reading that is unavailable (a dash on the card) is not counted as low or high: it never starts a warning, and a warning that is showing settles back after 3 seconds without a reading, for example when the battery goes on the charger. A card hidden by a workspace rule or paused with the overlay starts calm when it comes back.
+
+It is on by default. Turn it off for every card under the global **Warn on sustained high readings** setting, or for one card in that card's settings. The settings are saved as `global.readingAlerts` and `widgets.<card>.readingAlert`, and older files without them have the warning on. The logic lives in `lib/ReadingAlert.js` and has unit tests; the rim is drawn by `components/AlertRim.qml`.
+
+</details>
+
+<details>
 <summary><strong>Sampling and power behavior</strong></summary>
 
 &nbsp;
 
-All card collectors pause while the session is locked, the selected display is powered off, or the overlay is hidden. In power-saver mode, sampling intervals become three times longer, with an immediate refresh on resume. UPower and MPRIS keep their normal event-driven updates. Lock and display state are checked by bounded IPC calls every two seconds, and a failed check keeps the last known state. This reduces polling. It is not a claim of zero CPU use.
+All card collectors pause while the session is locked, the selected display is powered off, the overlay is hidden, or a card is hidden by its workspace rule. In power-saver mode, sampling intervals become three times longer, with an immediate refresh on resume. UPower and MPRIS keep their normal event-driven updates. Lock and display state are checked by bounded IPC calls every two seconds, and a failed check keeps the last known state. This reduces polling. It is not a claim of zero CPU use.
 
 - **Top Processes** measures changes in process CPU ticks between snapshots. 100% is one fully busy logical CPU, so multithreaded processes can exceed 100%. A first sample or a reused PID shows a dash until there is a valid baseline. Memory is available immediately.
 - **Power profiles** update promptly from service notifications. Hardware confirmation still follows a requested change, and a ten-second firmware check (thirty seconds in saver mode) catches hotkeys that bypass the service. Pending and failed requests are shown.
@@ -233,10 +270,13 @@ Widgets.qml           Desktop overlay: layout, settings, config persistence, IPC
 SettingsButton.qml    Bar button that opens settings
 widgets/              The seven cards plus GPU and artwork parts
 components/           Shared UI: gauges, toggles, dropdowns, context menu,
-                      safe text field, sampling policy
-settings/             Settings panel, layout editor and size controls
+                      safe text field, sampling policy, resize handles,
+                      alert rim, workspace tracker
+settings/             Settings panel, layout editor, size and workspace controls
 lib/                  Pure JavaScript: config, models, theme, design tokens,
-                      sizing, layout profiles, sampling, GPU, network history
+                      sizing and resize geometry, card size tiers, layout
+                      profiles, workspace rules, reading alerts, sampling,
+                      GPU, network history
 scripts/              Helper processes: process and media snapshots, album art
                       fetching, bounded clipboard paste, GPU discovery
 tests/                Node, Python and QML checks, plus the collector benchmark
@@ -283,7 +323,7 @@ The [local 3.2.0 results](tests/benchmark-results-2026-10-10.json) show lower CP
 
 ## Roadmap
 
-Planned ideas include workspace-aware card visibility and further visual polish. These are proposals, not commitments or dates.
+Planned ideas include further visual polish. These are proposals, not commitments or dates.
 
 ## Credits
 
