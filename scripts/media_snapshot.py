@@ -26,8 +26,8 @@ def parse(payload):
     if not isinstance(rate, (int, float)) or not math.isfinite(rate) or rate < 0:
         rate = 1
     return dict(position=position, length=length if length and length > 0 else 0,
-                title=str(metadata.get('xesam:title', {}).get('data', ''))[:4096],
-                trackId=str(metadata.get('mpris:trackid', {}).get('data', ''))[:4096],
+                title=str(metadata.get('xesam:title', {}).get('data', ''))[:512],
+                trackId=str(metadata.get('mpris:trackid', {}).get('data', ''))[:512],
                 rate=rate, playing=properties.get('PlaybackStatus', {}).get('data') == 'Playing')
 
 

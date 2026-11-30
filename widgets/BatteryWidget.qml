@@ -3,13 +3,16 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.UPower
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "../lib/WidgetConfig.js" as Config
 import "../lib/WidgetTheme.js" as Theme
 import "../lib/WidgetModel.js" as Model
 import "../lib/SamplingModel.js" as Sampling
 import "../lib/WidgetSizing.js" as Sizing
+import "../lib/SizeTier.js" as Tier
 import "../lib/WidgetTokens.js" as T
+import "../lib/ReadingAlert.js" as Alert
 import "../components"
 
 // Battery & power card: circular charge gauge, status text, and
@@ -22,13 +25,25 @@ BorderSurface {
   property var config: ({})
   property color cardColor: Qt.rgba(0.09, 0.09, 0.10, 0.95)
   property color borderColor: Qt.rgba(1, 1, 1, 0.12)
-  property color textColor: Color.foreground
-  property color accentColor: Color.accent
+  property color textColor: Commons.Color.foreground
+  property color accentColor: Commons.Color.accent
   property real cardRadius: T.radius.card
   property real gaugeDiameter: 120
   property bool samplingEnabled: true
   property real samplingMultiplier: 1
   readonly property bool samplingActive: root.samplingEnabled && root.visible
+  // Sustained-reading highlight (lib/ReadingAlert.js): low charge, only while
+  // running on the battery. Charging or plugged in is never a warning.
+  readonly property bool alertEnabled: Alert.enabledFor(root.config, root.widgetId)
+  readonly property int alertLevel: batteryAlert.level
+  SustainedAlert {
+    id: batteryAlert
+    objectName: "batteryAlert"
+    kind: "battery"
+    active: root.alertEnabled && root.samplingActive
+    follow: true // UPower is live: its value is always current
+    value: root.batteryPresent && root.batteryState === "discharging" ? root.batteryFraction * 100 : NaN
+  }
 
   // --- Config-driven settings ---
   readonly property var widgetCfg: Config.widgetConfig(root.config, root.widgetId) || {}
@@ -39,33 +54,66 @@ BorderSurface {
   readonly property real widgetCardWidth: Number(root.widgetCfg.cardWidth) || 0
   readonly property real requestedHeight: Sizing.requestedHeight(root.widgetCfg.cardHeight)
   readonly property bool profilesVisible: root.showProfiles && root.profiles.length > 0
-  readonly property real preferredGaugeDiameter: Math.min(root.widgetGaugeDiameter,
-    Math.max(60, root.width - 32))
-  // Only stack the label/status/pills once the full preferred ring fits too.
-  // These footprints never depend on compact content or the card's height.
-  readonly property real fullLayoutOverhead: 32 + 5 + Math.ceil(batteryFont.height) + 10 + 16
-    + (root.profilesVisible ? 36 : 0) + (root.profileError ? 10 + profileErrorText.implicitHeight : 0)
-  readonly property real compactLayoutOverhead: 16 + (root.profilesVisible ? 30 : 0)
-  readonly property bool compactLayout: root.requestedHeight > 0
-    && root.requestedHeight < root.preferredGaugeDiameter + root.fullLayoutOverhead
-  readonly property real minimumCardHeight: 80
-  readonly property real effectiveGaugeDiameter: root.requestedHeight > 0
-    ? Math.min(root.preferredGaugeDiameter,
-      // Leave readable space beside the ring for status and any profile error.
-      root.compactLayout ? Math.max(34, root.width - 104) : root.preferredGaugeDiameter,
-      Math.max(root.compactLayout ? 34 : 60,
-        root.requestedHeight - (root.compactLayout ? root.compactLayoutOverhead : root.fullLayoutOverhead)))
-    : root.preferredGaugeDiameter
+  // Set by Widgets.qml: how many times larger than this layout the card is drawn.
+  property real contentScale: 1
+
+  // --- Size response (see lib/SizeTier.js and README "How cards respond to size") ---
+  // Auto height keeps the classic stack and footprint: the configured ring,
+  // grown by any width beyond the Auto width.
+  readonly property real autoCardWidth: Math.max(260, root.widgetGaugeDiameter + 48)
+  readonly property real preferredGaugeDiameter: Math.min(root.widgetGaugeDiameter, Math.max(60, root.width - 32))
+  readonly property real autoRing: root.widgetCardWidth <= 0 ? root.preferredGaugeDiameter
+    : Math.max(root.preferredGaugeDiameter, Sizing.ringDiameter(root.widgetGaugeDiameter,
+      root.widgetCardWidth - 48, root.autoCardWidth - 48, 0))
+  readonly property real naturalCardHeight: Math.max(root.autoRing + 32 + 5 + Math.ceil(batteryFont.height) + 10 + 16
+    + (root.profilesVisible ? 36 : 0) + (root.profileError ? 10 + 14 : 0),
+    Math.ceil(Tier.naturalHeight(root.autoRing + Math.min(2.5, Tier.ringK(root.autoRing, Math.max(120, root.widgetGaugeDiameter))) * (18 + 26 + 4
+      + (root.profilesVisible ? 36 : 0)))))
+  FontMetrics { id: batteryFont; font.family: Style.font.family; font.pixelSize: T.type.label }
+  readonly property real minimumCardHeight: Sizing.minCardHeight
+  readonly property real minimumCardWidth: Sizing.minCardWidth
+  readonly property real padX: Tier.padX(root.width)
+  readonly property real padY: Tier.padY(root.height)
+  readonly property real innerWidth: Math.max(0, root.width - 2 * root.padX)
+  readonly property real innerHeight: Math.max(0, root.height - 2 * root.padY)
+  readonly property var pack: Tier.batteryPack({ width: root.innerWidth, height: root.innerHeight,
+    pills: root.profilesVisible, refDiameter: Math.max(120, root.widgetGaugeDiameter), maxDiameter: root.requestedHeight <= 0 ? root.autoRing : Infinity })
+  readonly property string tier: root.pack.mode
+  readonly property real effectiveGaugeDiameter: root.pack.d
+  readonly property real k: root.pack.k
+  readonly property bool pillsShown: root.pack.pills
+  readonly property bool compactLayout: root.tier !== "stacked"
+  // Geometry of the three parts, per tier (see SizeTier.batteryPack).
+  readonly property real statusHeight: Math.ceil((root.controlsBelow ? 18 : 16) * root.k)
+  readonly property real pillHeight: Math.round(26 * root.k)
+  readonly property bool controlsBelow: root.tier === "beside" && root.pillsShown
+    && root.innerHeight >= root.effectiveGaugeDiameter + 8 * root.k + root.pillHeight
+  readonly property bool powerDetailShown: root.controlsBelow && root.showPower
+    && root.batteryInfo.available && root.batteryInfo.power !== ""
+  readonly property real powerDetailHeight: root.powerDetailShown ? Math.ceil(14 * root.k) : 0
+  readonly property real pillRowWidth: root.tier === "stacked" ? Math.min(root.innerWidth, 280 * root.k)
+    : root.tier === "beside" ? Math.min(root.innerWidth - root.effectiveGaugeDiameter - 12 * root.k, 240 * root.k)
+    : Math.min(240 * root.k, Math.max(132 * root.k, root.innerWidth - root.effectiveGaugeDiameter - 8 * root.k - 90 * root.k - 8 * root.k))
+  readonly property real statusWidth: root.tier === "stacked" ? root.innerWidth
+    : root.tier === "beside" ? root.pillsShown ? root.pillRowWidth : Math.min(root.innerWidth - root.effectiveGaugeDiameter - 12 * root.k, 220 * root.k)
+    : Math.min(220 * root.k, root.innerWidth - root.effectiveGaugeDiameter - 8 * root.k
+      - (root.pillsShown ? root.pillRowWidth + 8 * root.k : 0))
+  // Whole block size, so it is centred in the card.
+  readonly property real blockWidth: root.tier === "stacked" ? root.innerWidth
+    : root.tier === "beside" ? root.effectiveGaugeDiameter + 12 * root.k + root.statusWidth
+    : root.effectiveGaugeDiameter + 8 * root.k + root.statusWidth + (root.pillsShown ? 8 * root.k + root.pillRowWidth : 0)
+  readonly property real blockHeight: root.tier === "stacked"
+    ? root.effectiveGaugeDiameter + 18 * root.k + 10 * root.k + root.statusHeight + (root.pillsShown ? 10 * root.k + root.pillHeight : 0)
+    : root.controlsBelow ? root.effectiveGaugeDiameter + 8 * root.k + root.pillHeight
+    : root.effectiveGaugeDiameter
 
   color: root.cardColor
-  borderSpec: Border.surfaceSpec("widget", "border", root.borderColor, 1)
-  radius: root.cardRadius
-  padding: T.padding.cardSmall
+  borderSpec: Tier.scaledBorder(Border.surfaceSpec("widget", "border", root.borderColor, 1), root.contentScale)
+  radius: root.cardRadius / Math.max(1, root.contentScale)
 
-  width: widgetCardWidth > 0 ? widgetCardWidth : Math.max(260, root.widgetGaugeDiameter + 48)
-  readonly property real naturalCardHeight: root.preferredGaugeDiameter + root.fullLayoutOverhead
+  width: widgetCardWidth > 0 ? widgetCardWidth : root.autoCardWidth
   height: Sizing.cardHeight(root.widgetCfg.cardHeight, root.naturalCardHeight, root.minimumCardHeight)
-  FontMetrics { id: batteryFont; font.family: Style.font.family; font.pixelSize: T.type.label }
+
 
 
   readonly property var batteryDevice: UPower.displayDevice
@@ -122,10 +170,11 @@ BorderSurface {
     return root.normalizeProfileName(candidate) === root.normalizeProfileName(active)
   }
 
-  function profileLabel(profile) {
+  // `short` is for pills too narrow to hold the full word.
+  function profileLabel(profile, short) {
     var normalized = root.normalizeProfileName(profile)
-    if (normalized === "power-saver") return "Saver"
-    if (normalized === "balanced") return "Balanced"
+    if (normalized === "power-saver") return short ? "Save" : "Saver"
+    if (normalized === "balanced") return short ? "Bal" : "Balanced"
     if (normalized === "performance") return "Perf"
 
     var name = String(profile || "")
@@ -318,82 +367,122 @@ BorderSurface {
   // If no battery is present, the status text shows "No battery".
   visible: true
 
-  Column {
+  Item {
     id: content
     objectName: "widgetSizingContent"
-    width: root.width - (root.compactLayout ? 16 : 24)
-    anchors.centerIn: parent
-    spacing: root.compactLayout ? 4 : 10
+    x: root.padX + (root.innerWidth - width) / 2
+    y: root.padY + (root.innerHeight - height) / 2
+    width: Math.min(root.innerWidth, root.blockWidth)
+    height: Math.min(root.innerHeight, root.blockHeight)
 
-    Item {
-      width: parent.width
-      height: root.compactLayout ? Math.max(batteryGauge.height,
-        batterySummary.height + (root.profileError ? 2 + compactProfileError.implicitHeight : 0))
-        : batteryGauge.height + 10 + batterySummary.height
+    CircularGauge {
+      id: batteryGauge
+      objectName: "batteryChargeGauge"
+      x: root.tier === "stacked" ? (content.width - root.effectiveGaugeDiameter) / 2 : 0
+      y: 0
+      value: root.batteryFraction * 100
+      label: "BATTERY"
+      // Under a small ring the label would be cut; the percentage and status say enough.
+      showLabel: root.tier === "stacked" && root.effectiveGaugeDiameter >= 72
+      textScale: root.k
+      labelSpacing: 5 * root.k
+      arcWidth: Math.max(3, Math.round(root.effectiveGaugeDiameter * 0.027 * 2) / 2)
+      displayText: root.batteryInfo.available ? "" : "—"
+      subLabel: ""
+      accentColor: Theme.resolveBatteryGaugeColor(root.config, root.widgetId, root.batteryFraction * 100, root.charging, root.accentColor)
+      textColor: root.textColor
+      subTextColor: Theme.resolveMutedColor(root.textColor)
+      diameter: root.effectiveGaugeDiameter
+    }
 
-      CircularGauge {
-        id: batteryGauge
-        objectName: "batteryChargeGauge"
-        x: root.compactLayout ? 0 : (parent.width - width) / 2
-        value: root.batteryFraction * 100
-        label: "BATTERY"
-        showLabel: !root.compactLayout
-        labelSpacing: 5
-        arcWidth: 3
-        displayText: root.batteryInfo.available ? "" : "—"
-        subLabel: ""
-        accentColor: Theme.resolveBatteryGaugeColor(root.config, root.widgetId, root.batteryFraction * 100, root.charging, root.accentColor)
-        textColor: root.textColor
-        subTextColor: Theme.resolveMutedColor(root.textColor)
-        diameter: root.effectiveGaugeDiameter
-      }
+    // Status (or a profile error in its place), beside or under the ring.
+    readonly property real statusX: root.tier === "stacked" ? 0 : root.effectiveGaugeDiameter + (root.tier === "beside" ? 12 : 8) * root.k
+    readonly property real sideColumnHeight: root.statusHeight + root.powerDetailHeight
+      + (root.powerDetailShown ? 4 * root.k : 0)
+      + (root.pillsShown && !root.controlsBelow ? 8 * root.k + root.pillHeight : 0)
+    readonly property real statusY: root.tier === "stacked" ? root.effectiveGaugeDiameter + 28 * root.k
+      : root.tier === "beside" ? (root.effectiveGaugeDiameter - sideColumnHeight) / 2
+      : (root.effectiveGaugeDiameter - root.statusHeight) / 2
+
     Text {
       id: batterySummary
       objectName: "batteryStatusSummary"
-      x: root.compactLayout ? batteryGauge.width + 8 : 0
-      y: root.compactLayout ? (parent.height - height
-        - (root.profileError ? 2 + compactProfileError.implicitHeight : 0)) / 2 : batteryGauge.height + 10
-      width: root.compactLayout ? parent.width - batteryGauge.width - 8 : parent.width
-      height: 16
-      text: root.compactSummary
+      x: content.statusX
+      y: content.statusY
+      width: Math.max(0, root.statusWidth)
+      height: root.statusHeight
+      text: root.controlsBelow ? root.statusText : root.compactSummary
       textFormat: Text.PlainText
-      color: Theme.resolveMutedColor(root.textColor)
+      color: root.controlsBelow ? Theme.resolveSecondaryColor(root.textColor) : Theme.resolveMutedColor(root.textColor)
+      visible: root.profileError === ""
       font.family: Style.font.family
-      font.pixelSize: T.type.body
-      minimumPixelSize: T.type.caption
-      fontSizeMode: Text.Fit
-      horizontalAlignment: Text.AlignHCenter
+      font.pixelSize: (root.controlsBelow ? T.type.title : T.type.body) * root.k
+      font.weight: T.weight.semibold
+      horizontalAlignment: root.tier === "stacked" ? Text.AlignHCenter : Text.AlignLeft
       verticalAlignment: Text.AlignVCenter
       maximumLineCount: 1
       elide: Text.ElideRight
       Accessible.role: Accessible.StaticText
-      Accessible.name: root.compactSummary
+      Accessible.name: text
     }
-      Text {
-        id: compactProfileError
-        objectName: "batteryCompactProfileError"
-        visible: root.compactLayout && root.profileError !== ""
-        x: batterySummary.x
-        y: batterySummary.y + batterySummary.height + 2
-        width: batterySummary.width
-        text: root.profileError
-        textFormat: Text.PlainText
-        color: Color.urgent
-        font.family: Style.font.family
-        font.pixelSize: T.type.caption
-        horizontalAlignment: Text.AlignHCenter
-        elide: Text.ElideRight
-        Accessible.name: root.profileError
-      }
+    Text {
+      id: batteryPowerDetail
+      objectName: "batteryPowerDetail"
+      x: batterySummary.x
+      y: batterySummary.y + batterySummary.height + 4 * root.k
+      width: batterySummary.width
+      height: root.powerDetailHeight
+      text: root.batteryInfo.power
+      textFormat: Text.PlainText
+      color: Theme.resolveMutedColor(root.textColor)
+      visible: root.powerDetailShown && root.profileError === ""
+      font.family: Style.font.family
+      font.pixelSize: T.type.body * root.k
+      font.weight: T.weight.semibold
+      horizontalAlignment: batterySummary.horizontalAlignment
+      verticalAlignment: Text.AlignVCenter
+      maximumLineCount: 1
+      elide: Text.ElideRight
+      Accessible.role: Accessible.StaticText
+      Accessible.name: text
     }
+    Text {
+      id: compactProfileError
+      objectName: "batteryCompactProfileError"
+      visible: root.profileError !== ""
+      x: batterySummary.x
+      y: batterySummary.y
+      width: batterySummary.width
+      height: batterySummary.height
+      text: root.profileError
+      textFormat: Text.PlainText
+      color: Theme.resolveStatusColor(Commons.Color.urgent)
+      font.family: Style.font.family
+      font.pixelSize: T.type.caption * root.k
+      font.weight: T.weight.semibold
+      horizontalAlignment: batterySummary.horizontalAlignment
+      verticalAlignment: Text.AlignVCenter
+      maximumLineCount: 1
+      elide: Text.ElideRight
+      Accessible.name: root.profileError
+    }
+    // Kept for the settings tests: the long error under the pills is the compact one now.
+    Item { id: profileErrorText; objectName: "batteryProfileError"; visible: false; width: 0; height: 0 }
 
     Row {
       id: profileRow
       objectName: "batteryProfileControls"
-      width: parent.width
-      spacing: 6
-      anchors.horizontalCenter: parent.horizontalCenter
-      visible: root.profilesVisible
+      visible: root.pillsShown
+      x: root.tier === "stacked" ? (content.width - width) / 2
+        : root.tier === "beside" ? root.controlsBelow ? 0 : content.statusX
+        : content.statusX + root.statusWidth + 8 * root.k
+      y: root.tier === "stacked" ? content.statusY + root.statusHeight + 10 * root.k
+        : root.tier === "beside" ? root.controlsBelow ? root.effectiveGaugeDiameter + 8 * root.k
+        : content.statusY + root.statusHeight + 8 * root.k
+        : (root.effectiveGaugeDiameter - root.pillHeight) / 2
+      width: root.controlsBelow ? parent.width : root.pillRowWidth
+      height: root.pillHeight
+      spacing: 6 * root.k
 
       Repeater {
         model: root.profiles
@@ -405,8 +494,8 @@ BorderSurface {
           // Share the exact available row width so every pill remains equal.
           width: (profileRow.width - Math.max(0, root.profiles.length - 1) * profileRow.spacing)
             / Math.max(1, root.profiles.length)
-          height: 26
-          radius: 13
+          height: root.pillHeight
+          radius: height / 2
           opacity: 1
           activeFocusOnTab: true
           Accessible.role: Accessible.Button
@@ -439,18 +528,15 @@ BorderSurface {
             anchors.fill: parent
             anchors.margins: 2
             textFormat: Text.PlainText
-            text: root.profileLabel(modelData)
+            text: root.profileLabel(modelData, parent.width < 64 * root.k)
             color: parent.isActive2() ? root.accentColor : Theme.resolveMutedColor(root.textColor)
             font.family: Style.font.family
-            font.pixelSize: T.type.label
-            minimumPixelSize: 9
-            fontSizeMode: Text.Fit
-            font.weight: parent.isActive2() ? T.weight.semibold : T.weight.medium
+            font.pixelSize: T.type.label * root.k
+            font.weight: T.weight.semibold
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             maximumLineCount: 1
             elide: Text.ElideRight
-            clip: true
           }
 
           MouseArea {
@@ -460,22 +546,6 @@ BorderSurface {
           }
         }
       }
-    }
-
-    Text {
-      id: profileErrorText
-      objectName: "batteryProfileError"
-      width: root.width - 24
-      visible: root.profileError !== "" && !root.compactLayout
-      textFormat: Text.PlainText
-      text: root.profileError
-      color: Color.urgent
-      font.family: Style.font.family
-      font.pixelSize: T.type.caption
-      horizontalAlignment: Text.AlignHCenter
-      wrapMode: Text.WordWrap
-      elide: Text.ElideRight
-      Accessible.name: root.profileError
     }
   }
 }

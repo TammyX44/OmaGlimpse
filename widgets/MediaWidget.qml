@@ -3,11 +3,13 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "../lib/WidgetConfig.js" as Config
 import "../lib/WidgetTheme.js" as Theme
 import "../lib/SamplingModel.js" as Sampling
 import "../lib/WidgetSizing.js" as Sizing
+import "../lib/SizeTier.js" as Tier
 import "../lib/WidgetTokens.js" as T
 
 // Media now-playing card.
@@ -26,10 +28,10 @@ BorderSurface {
 
   property string widgetId: "media"
   property var config: ({})
-  property color cardColor: Qt.rgba(0.09, 0.09, 0.10, 0.75)
-  property color borderColor: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.15)
-  property color textColor: Color.foreground
-  property color accentColor: Color.accent
+  property color cardColor: Qt.rgba(0.09, 0.09, 0.10, 0.95)
+  property color borderColor: Qt.rgba(1, 1, 1, 0.12)
+  property color textColor: Commons.Color.foreground
+  property color accentColor: Commons.Color.accent
   property real cardRadius: T.radius.card
   property real gaugeDiameter: 120
   property bool samplingEnabled: true
@@ -41,49 +43,80 @@ BorderSurface {
   readonly property bool showControls: root.widgetCfg.showControls !== false
   readonly property real widgetCardWidth: Number(root.widgetCfg.cardWidth) || 0
 
+  // Set by Widgets.qml: how many times larger than this layout the card is drawn.
+  property real contentScale: 1
   color: root.cardColor
-  borderSpec: Border.surfaceSpec("widget", "border", root.borderColor, 1)
-  radius: root.cardRadius
+  borderSpec: Tier.scaledBorder(Border.surfaceSpec("widget", "border", root.borderColor, 1), root.contentScale)
+  radius: root.cardRadius / Math.max(1, root.contentScale)
   padding: 0
 
   width: widgetCardWidth > 0 ? widgetCardWidth : 340
   // Auto keeps the original footprint in every playback state. These defaults
   // must not depend on the compressed rows, content height, or resolved height.
   readonly property real naturalCardHeight: 64 + 20 + 14 + (root.showControls ? 44 + 14 : 0) + 24
-  readonly property real minimumCardHeight: root.showControls ? 100 : 80
+  readonly property real minimumCardHeight: Sizing.minCardHeight
+  readonly property real minimumCardWidth: Sizing.minCardWidth
   height: Sizing.cardHeight(root.widgetCfg.cardHeight, root.naturalCardHeight, root.minimumCardHeight)
 
+  // --- Size response (see lib/SizeTier.js and README "How cards respond to size") ---
+  //   strip  – under 100 px tall: art, title/artist and (when wide) the controls in one row
+  //   row    – art beside title/artist/player, timeline, controls
+  //   stacked – tall cards: the artwork on top, as large as the card allows
   readonly property bool compactLayout: root.height < root.naturalCardHeight
-  readonly property bool inlineControls: root.compactLayout && root.showControls && root.width >= 360
-  readonly property bool compactMetadata: root.compactLayout && !root.inlineControls && root.height < 140
-  readonly property bool stackedArtwork: root.showAlbumArt && root.width < 280 && root.height >= 260
-  readonly property real contentMargin: root.compactLayout ? 6 : 16
+  readonly property bool stripLayout: root.height < 100
+  // Strips keep the timeline once there is room for it under the track row.
+  readonly property bool timelineShown: !root.stripLayout || root.height >= 80
+  // Narrow strips keep play/pause inline (the other buttons return with room),
+  // so playback is never left without a control.
+  readonly property bool miniTransport: root.showControls && root.stripLayout && root.width < 300
+  readonly property bool inlineControls: root.showControls && root.compactLayout
+    && (root.miniTransport || root.width >= (root.stripLayout ? 300 : 360))
+  readonly property bool controlsShown: root.showControls
+  readonly property real inlineButtons: root.miniTransport ? 1 : 4
+  readonly property bool compactMetadata: root.compactLayout && (root.stripLayout || !root.inlineControls) && root.height < 140
+  readonly property bool stackedArtwork: root.showAlbumArt && root.height >= 260 && (root.width < 280 || root.height >= root.width * 1.15)
+  readonly property real contentMargin: root.compactLayout ? Math.min(16, Math.max(8, root.width * 0.04)) : 16
+  readonly property real verticalMargin: root.compactLayout ? 6 : 16
   readonly property real contentInsets: root.compactLayout ? 12 : 24
   readonly property real layoutSpacing: root.compactLayout ? 4 : 14
-  readonly property real seekRowHeight: root.compactLayout ? 24 : 20
+  readonly property real seekRowHeight: !root.timelineShown ? 0 : root.stripLayout ? 16 : root.compactLayout ? 22 : 20
+  readonly property real seekBlock: root.timelineShown ? root.seekRowHeight + root.layoutSpacing : 0
   readonly property real transportButtonSize: Math.min(
-    (root.width - 2 * root.contentMargin - (root.inlineControls ? 3 : 4) * root.transportSpacing)
-      / (root.inlineControls ? 4 : 5),
-    root.compactLayout ? Math.max(28, Math.min(44, 28 + (root.height - root.minimumCardHeight) / 4)) : 44)
+    (root.width - 2 * root.contentMargin - (root.inlineControls ? root.inlineButtons - 1 : 4) * root.transportSpacing)
+      / (root.inlineControls ? root.inlineButtons : 5),
+    root.stripLayout ? Math.max(20, Math.min(32, root.trackRowHeightStrip))
+      : root.compactLayout ? Math.max(28, Math.min(44, 28
+        + (root.height - 100) / (root.inlineControls ? 4 : 3))) : 44)
+  readonly property real transportLoopSize: Math.min(root.transportButtonSize,
+    Math.max(28, root.transportButtonSize * 0.8))
   readonly property real transportSpacing: root.compactLayout ? 4
     : Math.min(8, Math.max(4, (root.width - 2 * root.contentMargin - 5 * 28) / 4))
-  readonly property real metadataHeight: root.compactMetadata ? 28 : 54
-  readonly property real trackRowHeight: root.compactLayout
-    ? root.height - root.contentInsets - root.seekRowHeight - root.layoutSpacing
-      - (root.showControls && !root.inlineControls ? root.transportButtonSize + root.layoutSpacing : 0)
+  // Title and artist lines; on the shortest strips only the title.
+  readonly property bool artistShown: !root.stripLayout || root.trackRowHeight >= 30
+  readonly property real metadataHeight: root.compactMetadata ? (root.artistShown ? 30 : 16) : 54
+  readonly property real trackRowHeightStrip: root.height - root.contentInsets - root.seekBlock
+  readonly property real trackRowHeight: root.stripLayout ? root.trackRowHeightStrip
+    : root.compactLayout && !root.stackedArtwork
+    ? root.height - root.contentInsets - root.seekBlock
+      - (root.controlsShown && !root.inlineControls ? root.transportButtonSize + root.layoutSpacing : 0)
     : (root.stackedArtwork
       ? Math.min(root.width - 2 * root.contentMargin + root.metadataHeight + root.layoutSpacing,
-          root.height - root.contentInsets - root.seekRowHeight - root.layoutSpacing
-            - (root.showControls ? root.transportButtonSize + root.layoutSpacing : 0))
+          root.height - root.contentInsets - root.seekBlock
+            - (root.controlsShown ? root.transportButtonSize + root.layoutSpacing : 0))
       : Math.min(128, 64 + Math.max(0, root.height - root.naturalCardHeight)))
   readonly property real artworkDiameter: root.stackedArtwork
     ? root.trackRowHeight - root.metadataHeight - root.layoutSpacing
-    : Math.min(root.trackRowHeight, Math.max(28, root.width - 2 * root.contentMargin - root.layoutSpacing
-        - (root.inlineControls ? 4 * root.transportButtonSize + 3 * root.transportSpacing + root.layoutSpacing : 0) - 90))
+    : Math.min(root.trackRowHeight, Math.max(20, root.width - 2 * root.contentMargin - root.layoutSpacing
+        - (root.inlineControls ? root.inlineButtons * root.transportButtonSize
+          + (root.inlineButtons - 1) * root.transportSpacing + root.layoutSpacing : 0) - 90))
+  // Artwork is decoded at the size it is shown (in power-of-two steps, so a
+  // drag does not re-decode it every pixel), so a magnified card stays sharp.
+  readonly property int artworkSourceSize: Math.min(1024, 128 * Math.pow(2, Math.max(0,
+    Math.ceil(Math.log(Math.max(1, root.artworkDiameter * root.contentScale * 1.25) / 128) / Math.LN2))))
   // Reserve seek space for unknown durations too; metadata/state cannot change
   // the card's height or introduce a content -> height -> content binding loop.
-  readonly property real playbackContentHeight: root.trackRowHeight + root.seekRowHeight + root.layoutSpacing
-    + (root.showControls && !root.inlineControls ? root.transportButtonSize + root.layoutSpacing : 0)
+  readonly property real playbackContentHeight: root.trackRowHeight + root.seekBlock
+    + (root.controlsShown && !root.inlineControls ? root.transportButtonSize + root.layoutSpacing : 0)
 
   // ── Player selection (mirrors Omarchy Service.qml logic) ──
 
@@ -177,10 +210,13 @@ BorderSurface {
   readonly property bool hasMedia: activePlayer !== null
     && (hasTrackMetadata(activePlayer) || activePlayer.isPlaying
       || activePlayer.playbackState === MprisPlaybackState.Paused)
-  readonly property string title: activePlayer ? (activePlayer.trackTitle || "Unknown track") : ""
-  readonly property string artist: activePlayer ? (activePlayer.trackArtist || "") : ""
-  readonly property string album: activePlayer && activePlayer.trackAlbum ? activePlayer.trackAlbum : ""
-  readonly property string artUrl: activePlayer && activePlayer.trackArtUrl ? activePlayer.trackArtUrl : ""
+  function boundedMediaText(value, maximum) {
+    return String(value === null || value === undefined ? "" : value).slice(0, maximum)
+  }
+  readonly property string title: activePlayer ? boundedMediaText(activePlayer.trackTitle || "Unknown track", 512) : ""
+  readonly property string artist: activePlayer ? boundedMediaText(activePlayer.trackArtist, 512) : ""
+  readonly property string album: activePlayer ? boundedMediaText(activePlayer.trackAlbum, 512) : ""
+  readonly property string artUrl: activePlayer ? boundedMediaText(activePlayer.trackArtUrl, 8192) : ""
   readonly property string artworkRequestKey: root.playerKey(root.activePlayer) + "\n"
     + root.title + "\n" + root.artist + "\n" + root.album + "\n" + root.artUrl
   property string artworkSource: ""
@@ -251,7 +287,7 @@ BorderSurface {
       }
     }
   }
-  readonly property string identity: activePlayer ? (activePlayer.identity || activePlayer.desktopEntry || "") : ""
+  readonly property string identity: activePlayer ? boundedMediaText(activePlayer.identity || activePlayer.desktopEntry || "", 256) : ""
   readonly property bool isPlaying: activePlayer ? activePlayer.isPlaying : false
 
   // ── Position tracking (seconds, not microseconds) ──
@@ -298,7 +334,7 @@ BorderSurface {
     if (key !== root.timingKey || epoch !== root.timingEpoch || root.seeking || !root.activePlayer) return false
     if (!sample || (sample.position !== null && (!isFinite(sample.position) || sample.position < 0))
         || !isFinite(sample.length) || sample.length < 0) return false
-    if (sample.title !== String(root.activePlayer.trackTitle || "")) return false
+    if (sample.title !== boundedMediaText(root.activePlayer.trackTitle || "", 512)) return false
     var metadata = root.activePlayer.metadata || {}
     // Qt exposes an object-path variant as an opaque object, whose String()
     // includes a QVariant wrapper rather than the D-Bus path. Compare only
@@ -540,9 +576,9 @@ BorderSurface {
     anchors.leftMargin: root.contentMargin
     anchors.rightMargin: root.contentMargin
     anchors.topMargin: root.hasMedia
-      ? root.contentMargin + Math.max(0, (root.height - root.contentInsets - root.playbackContentHeight) / 2)
-      : root.contentMargin
-    height: root.hasMedia ? root.playbackContentHeight : root.height - 2 * root.contentMargin
+      ? root.verticalMargin + Math.max(0, (root.height - root.contentInsets - root.playbackContentHeight) / 2)
+      : root.verticalMargin
+    height: root.hasMedia ? root.playbackContentHeight : root.height - 2 * root.verticalMargin
 
     // --- Placeholder when no media ---
     Item {
@@ -600,8 +636,9 @@ BorderSurface {
           anchors.fill: parent
           source: root.artworkSource
           fillMode: Image.PreserveAspectCrop
-          sourceSize.width: 128
-          sourceSize.height: 128
+          sourceSize.width: root.artworkSourceSize
+          sourceSize.height: root.artworkSourceSize
+          asynchronous: true
           visible: root.artworkSource !== "" && status === Image.Ready
         }
 
@@ -623,6 +660,7 @@ BorderSurface {
           - (root.inlineControls ? transportRow.width + root.layoutSpacing : 0)
         height: root.metadataHeight
         spacing: root.compactMetadata ? 0 : 4
+        clip: true
 
         Text {
           objectName: "mediaTitle"
@@ -632,7 +670,7 @@ BorderSurface {
           font.family: Style.font.family
           font.pixelSize: root.compactMetadata ? T.type.title : T.type.lead
           font.weight: T.weight.bold
-          height: root.compactMetadata ? 14 : 18
+          height: root.compactMetadata ? 16 : 18
           lineHeightMode: Text.FixedHeight
           lineHeight: height
           elide: Text.ElideRight
@@ -644,11 +682,13 @@ BorderSurface {
         Text {
           objectName: "mediaArtist"
           textFormat: Text.PlainText
+          visible: root.artistShown
           text: root.compactMetadata
             ? root.artist + (root.artist && root.identity ? " · " : "") + root.identity : root.artist
           color: Theme.resolveMutedColor(root.textColor)
           font.family: Style.font.family
           font.pixelSize: root.compactMetadata ? T.type.caption : T.type.body
+          font.weight: T.weight.semibold
           height: 14
           lineHeightMode: Text.FixedHeight
           lineHeight: height
@@ -662,9 +702,10 @@ BorderSurface {
           objectName: "mediaIdentity"
           textFormat: Text.PlainText
           text: root.identity
-          color: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.6)
+          color: Theme.resolveSecondaryColor(root.textColor)
           font.family: Style.font.family
           font.pixelSize: T.type.caption
+          font.weight: T.weight.semibold
           height: 14
           lineHeightMode: Text.FixedHeight
           lineHeight: height
@@ -684,7 +725,7 @@ BorderSurface {
       width: parent.width
       height: root.seekRowHeight
       y: trackInfo.height + root.layoutSpacing
-      visible: root.timelineAvailable
+      visible: root.timelineAvailable && root.timelineShown
       Accessible.role: Accessible.StaticText
       Accessible.name: "Playback timeline"
       Accessible.description: !root.durationAvailable ? "Track duration unavailable from this player"
@@ -749,9 +790,10 @@ BorderSurface {
         objectName: "mediaElapsedTime"
         textFormat: Text.PlainText
         text: root.positionAvailable ? root.formatTime(root.shownPosition) : "--:--"
-        color: Theme.resolveMutedColor(root.textColor)
+        color: Theme.resolveSecondaryColor(root.textColor)
         font.family: Style.font.family
         font.pixelSize: T.type.caption
+        font.weight: T.weight.semibold
         width: Math.min(implicitWidth, parent.width * 0.22)
         height: 14
         elide: Text.ElideRight
@@ -765,9 +807,10 @@ BorderSurface {
         objectName: "mediaDurationTime"
         textFormat: Text.PlainText
         text: root.durationAvailable ? root.formatTime(root.trackLength) : "--:--"
-        color: Theme.resolveMutedColor(root.textColor)
+        color: Theme.resolveSecondaryColor(root.textColor)
         font.family: Style.font.family
         font.pixelSize: T.type.caption
+        font.weight: T.weight.semibold
         width: Math.min(implicitWidth, parent.width * 0.22)
         height: 14
         elide: Text.ElideRight
@@ -782,18 +825,21 @@ BorderSurface {
     Item {
       id: transportRow
       objectName: "mediaTransportRow"
-      width: (root.inlineControls ? 4 : 5) * root.transportButtonSize
-        + (root.inlineControls ? 3 : 4) * root.transportSpacing
-      x: root.inlineControls ? parent.width - width : (parent.width - width) / 2
+      width: root.inlineControls ? root.inlineButtons * root.transportButtonSize
+        + (root.inlineButtons - 1) * root.transportSpacing : parent.width
+      x: root.inlineControls ? parent.width - width : 0
       y: root.inlineControls ? (trackInfo.height - height) / 2
-        : trackInfo.height + root.layoutSpacing + seekRow.height + root.layoutSpacing
-      visible: root.showControls && root.hasMedia
+        : trackInfo.height + root.layoutSpacing + (root.timelineShown ? seekRow.height + root.layoutSpacing : 0)
+      visible: root.controlsShown && root.hasMedia
       height: root.transportButtonSize
+      readonly property real groupWidth: 3 * root.transportButtonSize + 2 * root.transportSpacing
+      readonly property real groupX: root.inlineControls ? 0 : (width - groupWidth) / 2
 
       // Previous
       Item {
         id: previousButton
-        x: (0 + (root.inlineControls ? 0 : 1)) * (root.transportButtonSize + root.transportSpacing)
+        visible: !root.miniTransport
+        x: root.inlineControls ? 0 : transportRow.groupX
         objectName: "mediaPreviousButton"
         width: root.transportButtonSize
         height: width
@@ -811,20 +857,21 @@ BorderSurface {
 
         Rectangle {
           anchors.fill: parent
-          anchors.margins: 3
-          radius: 18
+          anchors.margins: 1
+          radius: width / 2
           color: previousButton.activeFocus
             ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.12)
-            : "transparent"
-          border.color: previousButton.activeFocus ? root.accentColor : "transparent"
-          border.width: previousButton.activeFocus ? 1.5 : 0
+            : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.05)
+          border.color: previousButton.activeFocus ? root.accentColor
+            : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.08)
+          border.width: previousButton.activeFocus ? 1.5 : 1
         }
 
         Text {
           textFormat: Text.PlainText
           text: "󰒮"
           color: prevHover.containsMouse || previousButton.activeFocus ? root.textColor
-            : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.6)
+            : Theme.resolveSecondaryColor(root.textColor)
           font.family: Style.font.family
           font.pixelSize: root.compactLayout ? T.type.icon : T.type.iconLarge
           anchors.centerIn: parent
@@ -846,7 +893,7 @@ BorderSurface {
       // Play/Pause
       Rectangle {
         id: playPauseButton
-        x: (1 + (root.inlineControls ? 0 : 1)) * (root.transportButtonSize + root.transportSpacing)
+        x: root.miniTransport ? 0 : transportRow.groupX + root.transportButtonSize + root.transportSpacing
         objectName: "mediaPlayPauseButton"
         width: root.transportButtonSize
         height: width
@@ -893,7 +940,9 @@ BorderSurface {
       // Next
       Item {
         id: nextButton
-        x: (2 + (root.inlineControls ? 0 : 1)) * (root.transportButtonSize + root.transportSpacing)
+        visible: !root.miniTransport
+        x: root.inlineControls ? 2 * (root.transportButtonSize + root.transportSpacing)
+          : transportRow.groupX + 2 * (root.transportButtonSize + root.transportSpacing)
         objectName: "mediaNextButton"
         width: root.transportButtonSize
         height: width
@@ -911,20 +960,21 @@ BorderSurface {
 
         Rectangle {
           anchors.fill: parent
-          anchors.margins: 3
-          radius: 18
+          anchors.margins: 1
+          radius: width / 2
           color: nextButton.activeFocus
             ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.12)
-            : "transparent"
-          border.color: nextButton.activeFocus ? root.accentColor : "transparent"
-          border.width: nextButton.activeFocus ? 1.5 : 0
+            : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.05)
+          border.color: nextButton.activeFocus ? root.accentColor
+            : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.08)
+          border.width: nextButton.activeFocus ? 1.5 : 1
         }
 
         Text {
           textFormat: Text.PlainText
           text: "󰒭"
           color: nextHover.containsMouse || nextButton.activeFocus ? root.textColor
-            : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.6)
+            : Theme.resolveSecondaryColor(root.textColor)
           font.family: Style.font.family
           font.pixelSize: root.compactLayout ? T.type.icon : T.type.iconLarge
           anchors.centerIn: parent
@@ -946,9 +996,12 @@ BorderSurface {
       // Repeat: off → playlist → track → off
       Item {
         id: loopButton
-        x: (3 + (root.inlineControls ? 0 : 1)) * (root.transportButtonSize + root.transportSpacing)
+        visible: !root.miniTransport
+        x: root.inlineControls ? 3 * (root.transportButtonSize + root.transportSpacing)
+          + (root.transportButtonSize - root.transportLoopSize) / 2
+          : parent.width - root.transportLoopSize
         objectName: "mediaLoopButton"
-        width: root.transportButtonSize
+        width: root.transportLoopSize
         height: width
         anchors.verticalCenter: parent.verticalCenter
         enabled: root.canRunAction("loop", root.activePlayer)
@@ -967,13 +1020,14 @@ BorderSurface {
 
         Rectangle {
           anchors.fill: parent
-          anchors.margins: 3
-          radius: 18
+          anchors.margins: 1
+          radius: width / 2
           color: loopButton.activeFocus
             ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.12)
-            : "transparent"
-          border.color: loopButton.activeFocus ? root.accentColor : "transparent"
-          border.width: loopButton.activeFocus ? 1.5 : 0
+            : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.05)
+          border.color: loopButton.activeFocus ? root.accentColor
+            : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.08)
+          border.width: loopButton.activeFocus ? 1.5 : 1
         }
 
         Text {
@@ -981,7 +1035,7 @@ BorderSurface {
           text: root.loopState === MprisLoopState.Track ? "󰑘" : "󰑖"
           color: root.loopState !== MprisLoopState.None ? root.accentColor
             : loopHover.containsMouse || loopButton.activeFocus ? root.textColor
-            : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.6)
+            : Theme.resolveSecondaryColor(root.textColor)
           font.family: Style.font.family
           font.pixelSize: root.compactLayout ? T.type.icon : T.type.iconLarge
           anchors.centerIn: parent

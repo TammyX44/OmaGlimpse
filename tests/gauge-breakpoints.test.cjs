@@ -77,10 +77,16 @@ ShellRoot {
             configure(card, width, 0, preferred, history)
             var natural = card.naturalCardHeight
             compare(card.height, natural)
-            // Auto keeps the existing full layout and its original padding.
+            // Auto height keeps the configured ring grown by any extra width
+            // (card.autoRing), and centres its content.
             var content = findChild(card, "widgetSizingContent")
-            verify(Math.abs(natural - content.height - (card === battery ? 32 : 40)) < 0.01,
-              card.widgetId + " Auto footprint=" + natural + " content=" + content.height)
+            verify(card.effectiveGaugeDiameter <= card.autoRing + 0.01, card.widgetId + " Auto ring " + card.effectiveGaugeDiameter)
+            // (Network speeds need a 56-px ring to be readable; smaller shows numbers.)
+            if (card !== network || preferred >= 56)
+              verify(card.effectiveGaugeDiameter > 0, card.widgetId + " Auto ring present, preferred " + preferred)
+            var top = card.mapFromItem(content, 0, 0).y
+            verify(Math.abs(top - (natural - content.height - top)) <= 1.01,
+              card.widgetId + " Auto content centred: top=" + top + " content=" + content.height + " card=" + natural)
             var boundary = Math.ceil(natural)
             var heights = [80,90,100,120,159,160,161,199,200,201,259,260,261,
               boundary - 1,boundary,boundary + 1,400,600]
@@ -95,7 +101,8 @@ ShellRoot {
               verify(card.effectiveGaugeDiameter + 0.01 >= previous,
                 card.widgetId + " shrank at " + width + "x" + height + " preferred=" + preferred
                 + " from=" + previous + " to=" + card.effectiveGaugeDiameter)
-              verify(card.effectiveGaugeDiameter <= preferred, "preferred diameter cap")
+              // A manual card's ring fills the box: never wider or taller than it.
+              verify(card.effectiveGaugeDiameter <= Math.min(width, height) + 0.01, "ring inside the card")
               previous = card.effectiveGaugeDiameter
               fits(card)
             }
@@ -111,10 +118,13 @@ ShellRoot {
             battery.profileError = error
             matrix(battery, false)
             configure(battery, 200, 80, 180, false)
+            // A profile error takes the status line's place (it matters more).
             var summary = findChild(battery, "batteryStatusSummary")
             compare(summary.text, battery.compactSummary)
-            verify(summary.visible && summary.width >= 80)
-            compare(findChild(battery, "batteryProfileControls").visible, profiles.length > 0)
+            compare(summary.visible, error === "")
+            verify(summary.width >= 80, "status width " + summary.width)
+            compare(findChild(battery, "batteryProfileControls").visible, battery.pillsShown)
+            verify(!battery.pillsShown || profiles.length > 0, "pills only with profiles")
             compare(findChild(battery, "batteryCompactProfileError").visible, error !== "")
             if (error) compare(findChild(battery, "batteryCompactProfileError").text, error)
             fits(battery)
@@ -131,17 +141,23 @@ ShellRoot {
       function test_network_history_status_and_numeric_transition() {
         for (var history of [false,true]) {
           matrix(network, history)
+          // Numbers until a ring can hold its speed readably, rings from there on.
           for (var width of [200,330,500]) {
-            configure(network, width, 159, 180, history)
-            compare(network.compactNumbers, true)
-            var before = network.effectiveGaugeDiameter
-            configure(network, width, 160, 180, history)
-            compare(network.compactNumbers, false)
-            verify(network.effectiveGaugeDiameter >= before)
-            var ring = findChild(network, "networkDownloadGauge")
-            compare(ring.diameter, network.effectiveGaugeDiameter)
-            verify(ring.diameter * 0.24 >= 13, "numeric-to-ring text remains readable")
-            fits(network)
+            var sawNumbers = false, sawRings = false
+            for (var h = 80; h <= 320; h += 4) {
+              configure(network, width, h, 180, history)
+              if (network.compactNumbers) {
+                verify(!sawRings, "numbers came back at " + width + "x" + h)
+                sawNumbers = true
+              } else {
+                sawRings = true
+                var ring = findChild(network, "networkDownloadGauge")
+                compare(ring.diameter, network.effectiveGaugeDiameter)
+                verify(ring.diameter * 0.24 >= 11.5, "ring text remains readable at " + width + "x" + h)
+              }
+              fits(network)
+            }
+            verify(sawRings, "rings at " + width)
           }
           for (var state of ["Paused","Unavailable","Measuring…"]) {
             network.sampleReady = false

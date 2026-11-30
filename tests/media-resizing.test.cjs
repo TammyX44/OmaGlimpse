@@ -168,7 +168,9 @@ ShellRoot {
         compareReported(transport.visible, controls)
         if (controls) {
           visibleChildrenFit(transport, target)
-          for (var name of ["mediaPreviousButton", "mediaPlayPauseButton", "mediaNextButton", "mediaLoopButton"]) {
+          // A strip too narrow for all four keeps play/pause (the rest return with room).
+          for (var name of (target.miniTransport ? ["mediaPlayPauseButton"]
+              : ["mediaPreviousButton", "mediaPlayPauseButton", "mediaNextButton", "mediaLoopButton"])) {
             var button = findChild(target, name)
             verifyReported(button.visible && button.enabled)
             verifyReported(button.width >= 28 && button.height >= 28)
@@ -209,7 +211,8 @@ ShellRoot {
                   wait(1)
                   var natural = controls ? 180 : 122
                   compareReported(card.naturalCardHeight, natural)
-                  compareReported(card.height, height === 0 ? natural : Math.max(controls ? 100 : 80, height))
+                  // Any height down to the shared 56-px floor is honoured.
+                  compareReported(card.height, height === 0 ? natural : Math.max(56, height))
                   fits(findChild(card, "widgetSizingContent"), "content")
                   if (state === "idle") continue
                   for (var name of ["mediaMetadata", "mediaTitle", "mediaArtist"]) fits(findChild(card, name), name)

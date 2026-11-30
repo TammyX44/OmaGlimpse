@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import "../lib/WidgetTokens.js" as T
 import qs.Ui
 
@@ -12,8 +13,8 @@ Item {
 
   property string label: ""
   property bool checked: false
-  property color textColor: Color.foreground
-  property color accentColor: Color.accent
+  property color textColor: Commons.Color.foreground
+  property color accentColor: Commons.Color.accent
 
   signal toggled(bool value)
 

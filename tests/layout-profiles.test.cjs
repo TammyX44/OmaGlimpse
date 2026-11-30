@@ -36,7 +36,7 @@ test('named layouts save, restore and delete without replacing theme or GPU sele
 test('layout restore ignores invalid fields and does not mutate input', () => {
   const c=Config.defaultConfig(), copy=JSON.stringify(c)
   const n=Profiles.apply(c,{widgets:{media:{x:NaN,y:90,cardWidth:999,showAlbumArt:false}},cardSpacing:100})
-  assert.equal(n.widgets.media.x,-1); assert.equal(n.widgets.media.y,90); assert.equal(n.widgets.media.cardWidth,500)
+  assert.equal(n.widgets.media.x,-1); assert.equal(n.widgets.media.y,90); assert.equal(n.widgets.media.cardWidth,999)
   assert.equal(n.widgets.media.showAlbumArt,true); assert.equal(n.global.cardSpacing,24); assert.equal(JSON.stringify(c),copy)
 })
 test('serialized snapshots restore all card heights and preserve unrelated config for Undo', () => {
@@ -51,7 +51,7 @@ test('serialized snapshots restore all card heights and preserve unrelated confi
   changed.widgets.systemMonitor.gpuDevice='pci'
   changed.widgets.media.customSetting={ retained:true }
   changed.colors.accent='#abcdef'
-  changed.global.blurIntensity=80
+  changed.global.materialStrength=80
   changed.editor.gridSize=16
   changed.namedLayouts.Work=saved
   changed.monitorLayouts.docked=saved
@@ -65,7 +65,7 @@ test('serialized snapshots restore all card heights and preserve unrelated confi
   assert.deepEqual(changed,before); assert.deepEqual(saved,snapshotBefore)
 })
 test('layout heights normalize bounds, fractions and invalid values consistently with config', () => {
-  const cases=[[0,0],[80,80],[1000,1000],[-1,80],[1,80],[1001,1000],[222.4,222],[222.5,223],
+  const cases=[[0,0],[56,56],[80,80],[1000,1000],[-1,56],[1,56],[1001,1001],[2160,2160],[8193,8192],[222.4,222],[222.5,223],
     [' 250.6 ',251],['0',0],[null,0],[undefined,0],['',0],['bad',0],['Infinity',0],
     [Infinity,0],[-Infinity,0],[NaN,0],[true,0],[false,0],[[],0],[[250],0],[{},0]]
   for (const [value,expected] of cases) {

@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Independent dimensions: manual cards adapt, while Auto restores their full layout.
@@ -8,10 +9,14 @@ Column {
   property string widgetId: ""
   property var widgetCfg: ({})
   property real labelWidth: 100
-  property real minimumHeight: 80
+  property real minimumHeight: 56
+  property real minimumWidth: 120
+  // The usable screen area; the sliders cannot ask for more than fits.
+  property real maximumWidth: 3840
+  property real maximumHeight: 2160
   property real actualHeight: 0
-  property color textColor: Color.foreground
-  property color accentColor: Color.accent
+  property color textColor: Commons.Color.foreground
+  property color accentColor: Commons.Color.accent
   signal dimensionChanged(string key, real value)
   spacing: 4
 
@@ -22,7 +27,8 @@ Column {
       required property string modelData
       readonly property bool isHeight: modelData === "cardHeight"
       readonly property real requested: Number(root.widgetCfg[modelData]) || 0
-      readonly property real contentMinimum: Math.min(1000, Math.max(80, Math.ceil(root.minimumHeight / 10) * 10))
+      readonly property real contentMinimum: Math.min(root.maximumHeight, Math.max(56, Math.ceil(root.minimumHeight / 10) * 10))
+      readonly property real widthMinimum: Math.min(root.maximumWidth, Math.max(120, Math.ceil(root.minimumWidth / 10) * 10))
       width: root.width
       height: 28
       spacing: 8
@@ -40,8 +46,8 @@ Column {
         objectName: root.widgetId + (dimensionRow.isHeight ? "HeightSlider" : "WidthSlider")
         width: Math.max(0, parent.width - root.labelWidth - 64 - 42 - 24)
         height: 28
-        minimum: dimensionRow.isHeight ? dimensionRow.contentMinimum : 200
-        maximum: dimensionRow.isHeight ? 1000 : 500
+        minimum: dimensionRow.isHeight ? dimensionRow.contentMinimum : dimensionRow.widthMinimum
+        maximum: Math.max(minimum, dimensionRow.isHeight ? root.maximumHeight : root.maximumWidth)
         step: 10
         integer: true
         value: Math.max(minimum, Math.min(maximum, dimensionRow.requested > 0 ? dimensionRow.requested
@@ -111,7 +117,7 @@ Column {
   }
   Text {
     width: root.width
-    text: "Smaller cards use compact layouts. Auto restores the full size."
+    text: "Any size up to the screen works: cards reflow to fit. Auto restores the full size."
     textFormat: Text.PlainText
     wrapMode: Text.WordWrap
     color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.72)

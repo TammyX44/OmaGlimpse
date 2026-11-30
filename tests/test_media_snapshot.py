@@ -34,6 +34,14 @@ class TimingTests(unittest.TestCase):
             self.assertEqual(media.parse(payload(length=value))['length'], 0)
             self.assertIsNone(media.parse(payload(position=value))['position'])
 
+    def test_long_metadata_is_bounded_for_shell_use(self):
+        data = payload()
+        data['data'][0]['Metadata']['data']['xesam:title']['data'] = 'x' * 5000
+        data['data'][0]['Metadata']['data']['mpris:trackid'] = {'type': 'o', 'data': 'y' * 5000}
+        parsed = media.parse(data)
+        self.assertEqual(len(parsed['title']), 512)
+        self.assertEqual(len(parsed['trackId']), 512)
+
     def test_rejects_non_mpris_service(self):
         self.assertIsNone(media.snapshot('org.freedesktop.DBus'))
 

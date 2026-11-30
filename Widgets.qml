@@ -1,13 +1,20 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "lib/WidgetConfig.js" as Config
 import "lib/WidgetTheme.js" as Theme
 import "lib/WidgetLayout.js" as Layout
+import "lib/WidgetResize.js" as Resize
+import "lib/SizeTier.js" as Tier
+import "lib/WidgetSizing.js" as Sizing
 import "lib/LayoutProfiles.js" as Profiles
+import "lib/WorkspaceRules.js" as Workspaces
+import "lib/GlassTokens.js" as Glass
 import "widgets"
 import "components"
 import "settings"
@@ -66,6 +73,11 @@ PanelWindow {
   property real lastHistoryAt: 0
   property real guideX: -1
   property real guideY: -1
+  // Resize in progress: the card is previewed through a private copy of the
+  // config, so nothing is written or saved until the pointer is released.
+  property string resizingId: ""
+  property var resizePreviewConfig: null
+  property var resizeMatches: []
 
   function beginMonitorSwitch() {
     if (!root.configLoaded || !root.currentLayoutKey) return
@@ -168,16 +180,38 @@ PanelWindow {
     root.saveConfig()
   }
 
+  // Active workspace of this overlay's monitor. A card whose rule excludes it
+  // fades out and stops sampling; see `cardShownOnWorkspace`.
+  property var workspaceOverride: null
+  WorkspaceTracker {
+    id: workspaceTracker
+    screen: root.screen
+    override: root.workspaceOverride
+  }
+  readonly property int activeWorkspace: workspaceTracker.activeId
+
+  function cardShownOnWorkspace(widgetId) {
+    return Workspaces.visibleOn(Config.widgetWorkspaces(root.config, widgetId), workspaceTracker.activeId)
+  }
+  readonly property bool anyCardShown: {
+    var ids = root.allEnabledIds
+    for (var i = 0; i < ids.length; i++) if (root.cardShownOnWorkspace(ids[i])) return true
+    return false
+  }
+
   SamplingPolicy {
     id: samplingPolicy
+    objectName: "samplingPolicy"
     screenName: root.selectedDisplay
     enabled: root.visible && root.allEnabledIds.length > 0
-    monitoringEnabled: root.visible && root.allEnabledIds.length > 0
+    monitoringEnabled: root.visible && root.anyCardShown
   }
 
   GpuMonitor {
     id: gpuMonitor
     config: root.config
+    systemShown: root.cardShownOnWorkspace("systemMonitor")
+    temperatureShown: root.cardShownOnWorkspace("temperature")
     samplingEnabled: samplingPolicy.samplingEnabled
     samplingMultiplier: samplingPolicy.samplingMultiplier
   }
@@ -246,7 +280,7 @@ PanelWindow {
 
   function interactiveCardItemFor(widgetId) {
     var card = root.cardItemFor(widgetId)
-    if (!card || (!root.editMode && Config.widgetClickThrough(root.config, widgetId))) return null
+    if (!card || !card.workspaceShown || (!root.editMode && Config.widgetClickThrough(root.config, widgetId))) return null
     return card
   }
 
@@ -328,14 +362,14 @@ PanelWindow {
   readonly property color resolvedCardBg: Theme.resolveCardColor(root.config)
   readonly property color resolvedBorder: Theme.resolveBorderColor(root.config)
 
-  // Omarchy theme swaps mutate Color.foreground/background/accent. The
+  // Omarchy theme swaps mutate Commons.Color.foreground/background/accent. The
   // resolved* bindings above re-evaluate automatically, but the per-card
   // color props are pushed imperatively through applyWidgetProps(), which
   // only runs on widgetConfigRefresh. Re-emit that signal whenever the
   // foundational palette changes so cards recolor live without needing an
   // edit-mode toggle.
   Connections {
-    target: Color
+    target: Commons.Color
     function onForegroundChanged() { root.widgetConfigRefresh() }
     function onBackgroundChanged() { root.widgetConfigRefresh() }
     function onAccentChanged() { root.widgetConfigRefresh() }
@@ -373,6 +407,21 @@ PanelWindow {
     color: root.resolvedAccent; z: 101
     visible: root.editMode && root.dragInProgress && root.guideY >= 0
   }
+  // Outline the card whose size a resize has snapped to.
+  Repeater {
+    model: root.resizeMatches
+    Rectangle {
+      required property var modelData
+      x: modelData.x - 3; y: modelData.y - 3
+      width: modelData.width + 6; height: modelData.height + 6
+      radius: root.cardRadius + 3
+      color: "transparent"
+      border.width: 2
+      border.color: root.resolvedAccent
+      opacity: 0.55
+      z: 101
+    }
+  }
 
   // Input mask: union of Regions, one per possible widget card.
   // Each Region uses `item:` to read a card's geometry directly.
@@ -391,48 +440,45 @@ PanelWindow {
     Region { item: root.cardLoadCounter >= 0 ? root.interactiveCardItemFor("temperature") : null }
   }
 
-  // Liquid glass: blur only behind the cards, not the whole screen.
-  // The blurRegionItem is an invisible Item that contains a Rectangle
-  // for each card at its current position. The BackgroundEffect blurs
-  // only the regions covered by these rectangles.
-  // blurIntensity (0-100) controls how strong the blur is — exposed
-  // in the settings panel as a slider.
-  property real blurIntensity: root.config && root.config.global
-    ? Number(root.config.global.blurIntensity) : 50
-  property bool blurEnabled: root.config && root.config.global
-    ? root.config.global.blurEnabled !== false : true
+  // Frosted/liquid cards ask the compositor to blur only their own rounded
+  // rectangles, never the whole fullscreen layer. Region does not inspect
+  // child Items, so these are nested Region objects rather than Rectangles in
+  // a container. `item:` is live: moving, resizing, scaling and removing a
+  // card updates or removes its region. Hidden workspace cards contribute no
+  // region; click-through but visible cards still do.
+  readonly property string cardStyle: Glass.normalizeStyle(root.config && root.config.global
+    ? root.config.global.cardStyle : Glass.DEFAULT_STYLE)
+  readonly property real materialStrength: Glass.normalizeStrength(root.config && root.config.global
+    ? root.config.global.materialStrength : Glass.DEFAULT_STRENGTH)
+  readonly property bool glassEnabled: root.cardStyle !== Glass.STYLE_FLAT
 
-  BackgroundEffect.blurRegion: Region {
-    item: blurRegionItem
+  // One wallpaper texture for every liquid card. Flat and frosted never load it.
+  Loader {
+    id: wallpaperLoader
+    anchors.fill: parent
+    active: root.cardStyle === Glass.STYLE_LIQUID
+    z: -5
+    sourceComponent: wallpaperPlateComponent
+  }
+  Component {
+    id: wallpaperPlateComponent
+    WallpaperPlate { anchors.fill: parent }
   }
 
-  Item {
-    id: blurRegionItem
-    visible: false
-    Repeater {
-      model: root.autoLayoutIds.concat(root.manualLayoutIds)
-      Rectangle {
-        required property string modelData
-        property var cardLoader: {
-          // Find the card Item for this widgetId
-          for (var i = 0; i < autoRepeater.count; i++) {
-            var l = autoRepeater.itemAt(i)
-            if (l && l.item && l.item.widgetId === modelData) return l.item
-          }
-          for (var i = 0; i < manualRepeater.count; i++) {
-            var l = manualRepeater.itemAt(i)
-            if (l && l.item && l.item.widgetId === modelData) return l.item
-          }
-          return null
-        }
-        x: cardLoader ? cardLoader.x : 0
-        y: cardLoader ? cardLoader.y : 0
-        width: cardLoader ? cardLoader.width : 0
-        height: cardLoader ? cardLoader.height : 0
-        radius: root.cardRadius
-        visible: cardLoader !== null && root.blurEnabled
-      }
-    }
+  function blurCardItemFor(widgetId) {
+    var card = root.cardItemFor(widgetId)
+    if (!card || !root.glassEnabled || !card.visible || !card.workspaceShown) return null
+    return card
+  }
+
+  BackgroundEffect.blurRegion: Region {
+    Region { item: root.cardLoadCounter >= 0 ? root.blurCardItemFor("systemMonitor") : null; radius: root.cardRadius }
+    Region { item: root.cardLoadCounter >= 0 ? root.blurCardItemFor("battery") : null; radius: root.cardRadius }
+    Region { item: root.cardLoadCounter >= 0 ? root.blurCardItemFor("media") : null; radius: root.cardRadius }
+    Region { item: root.cardLoadCounter >= 0 ? root.blurCardItemFor("topProcesses") : null; radius: root.cardRadius }
+    Region { item: root.cardLoadCounter >= 0 ? root.blurCardItemFor("networkSpeed") : null; radius: root.cardRadius }
+    Region { item: root.cardLoadCounter >= 0 ? root.blurCardItemFor("diskUsage") : null; radius: root.cardRadius }
+    Region { item: root.cardLoadCounter >= 0 ? root.blurCardItemFor("temperature") : null; radius: root.cardRadius }
   }
 
   FileView {
@@ -612,6 +658,38 @@ PanelWindow {
     root.saveConfig()
   }
 
+  // Private config for the card being resized: the real config with only the
+  // dragged axes replaced. Widgets read their size from it as they would from
+  // the saved config, so cards reflow live without touching disk.
+  function resizePreviewFor(widgetId, width, height) {
+    var entry = root.config.widgets && root.config.widgets[widgetId]
+    if (!entry) return root.config
+    var c = shallowClone(root.config)
+    c.widgets = shallowClone(c.widgets)
+    c.widgets[widgetId] = shallowClone(entry)
+    if (width !== undefined) c.widgets[widgetId].cardWidth = width
+    if (height !== undefined) c.widgets[widgetId].cardHeight = height
+    root.resizePreviewConfig = c
+    return c
+  }
+
+  // Commit a whole resize (position and sizes) as one undo step and one save.
+  function commitCardGeometry(widgetId, values) {
+    var entry = root.config.widgets && root.config.widgets[widgetId]
+    var changed = entry && !root.layoutSwitchPending ? Object.keys(values).filter(function(key) {
+      return entry[key] !== values[key] }) : []
+    if (!changed.length) { root.widgetConfigRefresh(); return }
+    root.recordLayoutChange("")
+    var c = shallowClone(root.config)
+    c.widgets = shallowClone(c.widgets)
+    c.widgets[widgetId] = shallowClone(entry)
+    changed.forEach(function(key) { c.widgets[widgetId][key] = values[key] })
+    root.config = c
+    root.updateLayoutIds()
+    root.widgetConfigRefresh()
+    root.saveConfig()
+  }
+
   function updateWidgetPosition(widgetId, x, y) {
     if (root.layoutSwitchPending) return
     if (!root.config.widgets || !root.config.widgets[widgetId]) return
@@ -628,15 +706,15 @@ PanelWindow {
   }
 
   // Handles flat global keys (cardRadius, gaugeDiameter, cardSpacing,
-  // blurEnabled, blurIntensity) by writing into config.global, and
+  // cardStyle, materialStrength) by writing into config.global, and
   // top-level keys (layout, themeMode) by writing directly on config.
   function updateGlobalConfig(key, value) {
     if (root.layoutSwitchPending && key === "cardSpacing") return
     if (key === "cardSpacing") root.recordLayoutChange("cardSpacing")
     var c = shallowClone(root.config)
     if (key === "cardRadius" || key === "gaugeDiameter" || key === "cardSpacing"
-        || key === "blurEnabled" || key === "blurIntensity"
-        || key === "gaugeColorMode") {
+        || key === "cardStyle" || key === "materialStrength"
+        || key === "gaugeColorMode" || key === "readingAlerts") {
       c.global = shallowClone(c.global || {})
       c.global[key] = value
     } else if (key === "global" && typeof value === "object") {
@@ -792,13 +870,17 @@ PanelWindow {
 
   // Collect all card rectangles (x, y, width, height) except the one being dragged.
   // Searches both auto and manual repeaters.
-  function getAllCardRects(excludeWidgetId) {
+  // Rects of the other cards. `shownOnly` leaves out cards hidden by their
+  // workspace rule: dragging and resizing must not bump into or snap to a
+  // card the user cannot see. Layout checks still count every card, since a
+  // hidden card keeps its place for the workspaces it shows on.
+  function getAllCardRects(excludeWidgetId, shownOnly) {
     var rects = []
     var autoIds = root.autoLayoutIds
     for (var i = 0; i < autoIds.length; i++) {
       if (autoIds[i] === excludeWidgetId) continue
       var loader = autoRepeater.itemAt(i)
-      if (loader && loader.item) {
+      if (loader && loader.item && !(shownOnly && !loader.item.workspaceShown)) {
         rects.push({
           widgetId: autoIds[i],
           x: loader.item.x, y: loader.item.y,
@@ -810,7 +892,7 @@ PanelWindow {
     for (var j = 0; j < manualIds.length; j++) {
       if (manualIds[j] === excludeWidgetId) continue
       var mloader = manualRepeater.itemAt(j)
-      if (mloader && mloader.item) {
+      if (mloader && mloader.item && !(shownOnly && !mloader.item.workspaceShown)) {
         rects.push({
           widgetId: manualIds[j],
           x: mloader.item.x, y: mloader.item.y,
@@ -836,7 +918,7 @@ PanelWindow {
   // Tries: original position, then shifted in each direction, then clamped.
   // Optimized to avoid creating temporary objects in the inner loop.
   function resolveDragCollision(widgetId, desiredX, desiredY, cardW, cardH) {
-    var others = getAllCardRects(widgetId)
+    var others = getAllCardRects(widgetId, true)
     if (others.length === 0) return { x: desiredX, y: desiredY }
 
     var gap = root.cardSpacing
@@ -910,6 +992,7 @@ PanelWindow {
   // Apply a position preset to all enabled widgets.
   // Uses actual card heights for accurate stacking.
   function applyPreset(preset) {
+    if (["spread", "left", "right", "top", "bottom", "center"].indexOf(preset) === -1) return
     if (root.layoutSwitchPending) return
     if (!root.config.widgets) return
     var ids = root.allEnabledIds
@@ -1153,7 +1236,10 @@ PanelWindow {
       var cards = []
       root.allEnabledIds.forEach(function(id) {
         var item = root.cardItemFor(id)
-        if (item) cards.push({id:id, x:item.x, y:item.y, width:item.width, height:item.height, visible:item.visible})
+        if (item) cards.push({id:id, x:item.x, y:item.y, width:item.width, height:item.height, visible:item.visible,
+          workspaces:Config.widgetWorkspaces(root.config, id), visibleOnWorkspace:item.workspaceShown,
+          opacity:item.opacity, alertLevel:item.alertLevel, samplingActive:item.widgetItem && item.widgetItem.samplingActive !== undefined
+            ? item.widgetItem.samplingActive : null})
       })
       var mediaCard = root.cardItemFor("media")
       var media = mediaCard ? mediaCard.widgetItem : null
@@ -1164,7 +1250,8 @@ PanelWindow {
         settingsLoaded:!!root.settingsPanel,
         gpu: {pollingEnabled: gpuMonitor.pollingEnabled, discoveryReady: gpuMonitor.discoveryReady,
           devices: gpuMonitor.devices},
-        activeLayoutKey:root.activeLayoutKey, currentLayoutKey:root.currentLayoutKey, cards:cards,
+        activeLayoutKey:root.activeLayoutKey, currentLayoutKey:root.currentLayoutKey,
+        activeWorkspace:root.activeWorkspace, workspaceSource:workspaceTracker.source, cards:cards,
         media: media ? {player:player ? player.dbusName : "", canSeek:media.canSeek,
           positionSupported:player ? player.positionSupported : false,
           lengthSupported:player ? player.lengthSupported : false,
@@ -1178,14 +1265,38 @@ PanelWindow {
   Component.onCompleted: configFile.reload()
   Component.onDestruction: root.finishPendingSave()
 
+  // Content scale (see SizeTier.contentScale). A card with both sizes set and
+  // larger than its design size in both directions is laid out at a virtual
+  // size and drawn larger; the widget only ever sees the virtual config.
+  function zoomFor(widgetId, cfg) {
+    var entry = cfg && cfg.widgets ? cfg.widgets[widgetId] : null
+    if (!entry) return 1
+    return Tier.contentScale(widgetId, Number(entry.cardWidth), Number(entry.cardHeight)).scale
+  }
+  function zoomedConfig(widgetId, cfg) {
+    var entry = cfg && cfg.widgets ? cfg.widgets[widgetId] : null
+    if (!entry) return cfg
+    var v = Tier.contentScale(widgetId, Number(entry.cardWidth), Number(entry.cardHeight))
+    if (v.scale === 1) return cfg
+    var c = shallowClone(cfg)
+    c.widgets = shallowClone(c.widgets)
+    c.widgets[widgetId] = shallowClone(c.widgets[widgetId])
+    c.widgets[widgetId].cardWidth = v.width
+    c.widgets[widgetId].cardHeight = v.height
+    return c
+  }
+
   // Push config + visual props into a loaded widget item.
   // Called on initial load and again on every configChanged.
   function applyWidgetProps(item, widgetId) {
     if (!item) return
     item.widgetId = widgetId
-    item.config = root.config
-    item.cardColor = root.resolvedCardBg
-    item.borderColor = root.resolvedBorder
+    item.config = root.zoomedConfig(widgetId, root.resizingId === widgetId && root.resizePreviewConfig ? root.resizePreviewConfig : root.config)
+    item.transformOrigin = Item.TopLeft
+    // The wrapper owns the visible card surface. Keeping the widget root
+    // transparent lets content draw over either the flat surface or glass.
+    item.cardColor = "transparent"
+    item.borderColor = "transparent"
     item.textColor = root.resolvedText
     item.accentColor = root.resolvedAccent
     item.cardRadius = root.cardRadius
@@ -1199,11 +1310,16 @@ PanelWindow {
 
   // Live natural dimensions let height controls honour the content floor.
   property var cardMetrics: ({})
+  // Stacking order among overlapping cards: each resize raises its card.
+  property int raiseCounter: 0
   function updateCardMetric(item, widgetId) {
     if (!item) return
-    var metric = { width: item.width, height: item.height, minimumHeight: item.minimumCardHeight }
+    var z = item.scale > 0 ? item.scale : 1
+    var metric = { width: item.width * z, height: item.height * z, minimumHeight: item.minimumCardHeight,
+      minimumWidth: item.minimumCardWidth }
     var old = root.cardMetrics[widgetId]
-    if (old && old.width === metric.width && old.height === metric.height && old.minimumHeight === metric.minimumHeight) return
+    if (old && old.width === metric.width && old.height === metric.height && old.minimumHeight === metric.minimumHeight
+        && old.minimumWidth === metric.minimumWidth) return
     var next = shallowClone(root.cardMetrics)
     next[widgetId] = metric
     root.cardMetrics = next
@@ -1251,8 +1367,12 @@ PanelWindow {
       // on root.cardSizeCache) avoids a binding loop.
       property real initialW: root.cardWidth
       property real initialH: 200
-      width: cardLoader.item ? cardLoader.item.width : card.initialW
-      height: cardLoader.item ? cardLoader.item.height : card.initialH
+      readonly property real zoom: root.zoomFor(card.widgetId,
+        root.resizingId === card.widgetId && root.resizePreviewConfig ? root.resizePreviewConfig : root.config)
+      // A scaled card is exactly its whole-pixel size (virtual size x scale can
+      // land a hair off in floating point).
+      width: cardLoader.item ? (card.zoom !== 1 ? Math.round(cardLoader.item.width * card.zoom) : cardLoader.item.width) : card.initialW
+      height: cardLoader.item ? (card.zoom !== 1 ? Math.round(cardLoader.item.height * card.zoom) : cardLoader.item.height) : card.initialH
 
       // Trigger relayout only during initial load (first 2 seconds).
       // After that, data-driven size changes (e.g. media starting/stopping)
@@ -1278,7 +1398,30 @@ PanelWindow {
       property real targetOpacity: Config.widgetCardOpacity(root.config, card.widgetId)
       opacity: 0
       Behavior on opacity {
-        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Style.duration(200); easing.type: Easing.OutCubic }
+      }
+
+      // Workspace rule. The card fades out when its workspace is left, and is
+      // only hidden (so it stops sampling) once the fade is done. It keeps its
+      // slot and its saved position the whole time; nothing here is persisted.
+      readonly property bool workspaceShown: root.cardShownOnWorkspace(card.widgetId)
+      property bool workspaceHidden: false
+      onWorkspaceShownChanged: {
+        if (card.workspaceShown) {
+          workspaceHideTimer.stop()
+          card.workspaceHidden = false
+          card.opacity = card.targetOpacity
+        } else {
+          card.opacity = 0
+          var fade = Style.duration(200)
+          if (fade === 0 || card.opacity === 0) card.workspaceHidden = true
+          else { workspaceHideTimer.interval = fade + 30; workspaceHideTimer.restart() }
+        }
+      }
+      Timer {
+        id: workspaceHideTimer
+        repeat: false
+        onTriggered: if (!card.workspaceShown) card.workspaceHidden = true
       }
 
       // Combined init: set cached size, fade in, start settle timer
@@ -1295,7 +1438,7 @@ PanelWindow {
         id: fadeInTimer
         interval: 50
         repeat: false
-        onTriggered: card.opacity = card.targetOpacity
+        onTriggered: card.opacity = card.workspaceShown ? card.targetOpacity : 0
       }
       Timer {
         id: settleTimer
@@ -1314,20 +1457,90 @@ PanelWindow {
         if (!root.dragInProgress) relayoutTimer.restart()
       }
 
-      // Hide the entire card when the widget itself is invisible.
-      visible: cardLoader.item ? cardLoader.item.visible : true
+      // Hidden once a workspace rule has faded the card out. The widget's own
+      // `visible` is not consulted: it is inherited from this card, so reading
+      // it back here would keep a hidden card hidden for good.
+      visible: !card.workspaceHidden
 
       // Click-through: when enabled, the card ignores all mouse input.
       readonly property bool clickThrough: !root.editMode && Config.widgetClickThrough(root.config, card.widgetId)
 
-      // Soft drop shadow behind the card for elevation
+      readonly property bool lightCard: (0.2126 * root.resolvedCardBg.r + 0.7152 * root.resolvedCardBg.g + 0.0722 * root.resolvedCardBg.b) >= 0.5
+      // Flat keeps the original shadow. Frosted and Liquid scale it with strength.
+      readonly property real shadowAmount: root.cardStyle === Glass.STYLE_FLAT ? 1 : Glass.emphasis(root.materialStrength)
+
+      // Dark-theme shadow. Flat stays at the original alpha.
       Rectangle {
         anchors.fill: parent
         anchors.margins: -4
         radius: root.cardRadius + 4
-        color: Qt.rgba(0, 0, 0, 0.35)
+        color: Qt.rgba(0, 0, 0, 0.35 * card.shadowAmount)
         z: -1
         opacity: 0.8
+        visible: !card.lightCard
+      }
+
+      // Light-theme lift: a tight contact shadow plus a wide soft one. Without
+      // these a pale translucent card has no separation from pale wallpaper.
+      Rectangle {
+        anchors.fill: parent
+        anchors.margins: -2
+        anchors.verticalCenterOffset: 1
+        radius: root.cardRadius + 2
+        color: Qt.rgba(0, 0, 0, 0.12 * card.shadowAmount)
+        z: -2
+        visible: card.lightCard
+        layer.enabled: visible
+        layer.effect: MultiEffect { blurEnabled: true; blur: Math.min(1, 0.35 * card.shadowAmount); blurMax: 16 }
+      }
+      Rectangle {
+        anchors.fill: parent
+        anchors.margins: -10
+        anchors.verticalCenterOffset: 8
+        radius: root.cardRadius + 10
+        color: Qt.rgba(0, 0, 0, 0.075 * card.shadowAmount)
+        z: -3
+        visible: card.lightCard
+        layer.enabled: visible
+        layer.effect: MultiEffect { blurEnabled: true; blur: Math.min(1, 1.0 * card.shadowAmount); blurMax: 32 }
+      }
+
+      // Card surfaces are owned by the wrapper rather than by the widget
+      // itself. That keeps one flat/glass implementation for every card and
+      // lets the alert tint sit above the surface but below the content.
+      BorderSurface {
+        anchors.fill: parent
+        visible: root.cardStyle === Glass.STYLE_FLAT
+        color: root.resolvedCardBg
+        borderSpec: Border.surfaceSpec("widget", "border", root.resolvedBorder, 1)
+        radius: root.cardRadius
+      }
+
+      GlassSurface {
+        anchors.fill: parent
+        radius: root.cardRadius
+        styleName: root.cardStyle
+        strength: root.materialStrength
+        baseColor: root.resolvedCardBg
+        inkColor: root.resolvedText
+        backdropPlate: wallpaperLoader.item
+        // Loaders stay at 0,0, and a drag reparents the card onto the window
+        // content item, so card.x/y is the plate coordinate in both cases.
+        originX: card.x
+        originY: card.y
+        screenWidth: root.width
+        screenHeight: root.height
+      }
+
+      // Sustained-reading highlight (lib/ReadingAlert.js): the rim warms while
+      // the card's main reading stays high. Drawn over the card, so nothing
+      // inside it moves; below the edit-mode border.
+      readonly property int alertLevel: cardLoader.item && cardLoader.item.alertLevel !== undefined
+        ? Number(cardLoader.item.alertLevel) || 0 : 0
+      AlertRim {
+        anchors.fill: parent
+        radius: root.cardRadius
+        level: card.alertLevel
       }
 
       // Edit mode highlight border (visual only)
@@ -1340,7 +1553,7 @@ PanelWindow {
         border.width: 2
         z: 2
         visible: root.editMode
-        opacity: dragHandler.active ? 0.9 : 0.5
+        opacity: dragHandler.active || card.resizing ? 0.9 : 0.5
         Behavior on opacity { NumberAnimation { duration: 200 } }
       }
 
@@ -1348,6 +1561,158 @@ PanelWindow {
         id: cardLoader
         source: root.widgetSourceUrl(card.widgetId)
         onLoaded: root.applyWidgetProps(item, card.widgetId)
+      }
+      Binding { target: cardLoader.item; property: "scale"; value: card.zoom; when: cardLoader.item !== null }
+      // Widgets keep their corner radius, border and graph resolution right
+      // on screen when drawn larger (see SizeTier.scaledBorder).
+      Binding {
+        target: cardLoader.item; property: "contentScale"; value: card.zoom
+        when: cardLoader.item !== null && ("contentScale" in cardLoader.item)
+      }
+
+      // --- Resize ---
+      // Pointer travel arrives from the handles as a delta. Each step is turned
+      // into a rectangle by WidgetResize and previewed in memory; the release
+      // commits it once (see finishResize).
+      property var resizeSession: null
+      readonly property bool resizing: card.resizeSession !== null
+      property string resizeBadge: ""
+      property string resizeHint: ""
+      property string resizeLimit: ""
+      property bool resizeLimitW: false
+      property bool resizeLimitH: false
+
+      // Auto cards become manual the first time they are moved or resized.
+      function convertToManual() {
+        if (card.isManual) return null
+        card.isManual = true
+        // Reparent to root's content item for free positioning
+        var p = root.contentItem
+        var localPos = card.mapToItem(p, 0, 0)
+        card.parent = p
+        card.x = localPos.x
+        card.y = localPos.y
+        return localPos
+      }
+
+      function beginResize() {
+        if (root.layoutSwitchPending || root.dragInProgress || !card.contentReady) return
+        var metric = root.cardMetrics[card.widgetId]
+        // Limits come from the card's own readable minimum and from the screen,
+        // not from fixed caps: any size the monitor can show is allowed.
+        var minHeight = Math.max(Resize.MIN_HEIGHT, Math.ceil(Number(metric && metric.minimumHeight) || 0))
+        var minWidth = Math.max(Resize.MIN_WIDTH, Math.ceil(Number(metric && metric.minimumWidth) || 0))
+        var usableW = Math.max(minWidth, root.width - 2 * root.edgeMargin)
+        var usableH = Math.max(minHeight, root.height - root.barOffset - root.dockOffset - 2 * root.edgeMargin)
+        var start = { x: card.x, y: card.y, width: card.width, height: card.height }
+        var converted = card.convertToManual()
+        if (converted) { start.x = converted.x; start.y = converted.y }
+        card.z = 100
+        root.dragInProgress = true
+        root.resizingId = card.widgetId
+        card.resizeSession = { start: start, converted: converted !== null, last: null, lastKey: "", matchKey: "",
+          neighbours: root.getAllCardRects(card.widgetId, true),
+          limits: { minWidth: minWidth, maxWidth: usableW, minHeight: minHeight, maxHeight: usableH,
+            bounds: { left: 0, top: root.barOffset, right: root.width, bottom: root.height - root.dockOffset } } }
+      }
+
+      function updateResize(handle, dx, dy, snapOff) {
+        var s = card.resizeSession
+        if (!s || !card.widgetItem) return
+        var editor = root.config.editor || {}
+        var r = Resize.resize(s.start, handle, { x: dx, y: dy }, s.limits, s.neighbours,
+          { snap: !snapOff, snapNeighbours: !snapOff && editor.snapToCards !== false,
+            step: 10, snapDistance: 8, gap: root.cardSpacing, previous: s.last })
+        var key = [r.x, r.y, r.width, r.height, snapOff].join()
+        if (key === s.lastKey) return
+        s.lastKey = key
+        s.last = r
+        card.x = r.x
+        card.y = r.y
+        card.widgetItem.config = root.zoomedConfig(card.widgetId, root.resizePreviewFor(card.widgetId,
+          r.touchedWidth ? r.width : undefined, r.touchedHeight ? r.height : undefined))
+
+        card.resizeBadge = Math.round(card.width) + " \u00d7 " + Math.round(card.height)
+        card.resizeLimit = Resize.limitLabel(r)
+        card.resizeLimitW = r.touchedWidth && (r.atMinWidth || r.atMaxWidth || r.blockedWidth)
+        card.resizeLimitH = r.touchedHeight && (r.atMinHeight || r.atMaxHeight || r.blockedHeight)
+        var hints = []
+        var matched = []
+        if (r.snappedWidthTo) { hints.push(Config.widgetDisplayName(r.snappedWidthTo) + " width"); matched.push(r.snappedWidthTo) }
+        if (r.snappedHeightTo) { hints.push(Config.widgetDisplayName(r.snappedHeightTo) + " height"); matched.push(r.snappedHeightTo) }
+        card.resizeHint = snapOff ? "Snapping off" : (hints.length ? "Matches " + hints.join(" and ") : "")
+        var matchKey = matched.join()
+        if (matchKey !== s.matchKey) {
+          s.matchKey = matchKey
+          root.resizeMatches = s.neighbours.filter(function(o) { return matched.indexOf(o.widgetId) !== -1 })
+        }
+      }
+
+      // One gesture, one undo step, one save. The commit is deferred so the
+      // card is not torn down inside its own pointer handler (as drag does).
+      function finishResize(canceled) {
+        var s = card.resizeSession
+        if (!s) return
+        card.resizeSession = null
+        card.resizeBadge = ""; card.resizeHint = ""; card.resizeLimit = ""
+        card.resizeLimitW = false; card.resizeLimitH = false
+        var last = canceled ? null : s.last
+        var endRect = last || { x: Math.round(s.start.x), y: Math.round(s.start.y) }
+        var values = {}
+        if (s.converted || endRect.x !== Math.round(s.start.x) || endRect.y !== Math.round(s.start.y)) {
+          values.x = endRect.x
+          values.y = endRect.y
+        }
+        if (last && last.touchedWidth && last.width !== Math.round(s.start.width)) values.cardWidth = last.width
+        if (last && last.touchedHeight && last.height !== Math.round(s.start.height)) values.cardHeight = last.height
+        card.x = endRect.x
+        card.y = endRect.y
+        // The card that was just resized stays above any card it now overlaps.
+        root.raiseCounter += 1
+        card.z = Math.min(99, 1 + root.raiseCounter * 0.001)
+        var id = card.widgetId
+        Qt.callLater(function() {
+          root.resizingId = ""
+          root.resizePreviewConfig = null
+          root.resizeMatches = []
+          root.commitCardGeometry(id, values)
+          root.dragInProgress = false
+          relayoutTimer.restart()
+        })
+      }
+
+      // Double-click an edge to return that axis to Auto, a corner for both.
+      function resetSize(handle) {
+        if (root.layoutSwitchPending || root.dragInProgress) return
+        var values = {}
+        if (handle.indexOf("e") !== -1 || handle.indexOf("w") !== -1) values.cardWidth = 0
+        if (handle.indexOf("n") !== -1 || handle.indexOf("s") !== -1) values.cardHeight = 0
+        root.commitCardGeometry(card.widgetId, values)
+        relayoutTimer.restart()
+      }
+
+      Loader {
+        id: handlesLoader
+        anchors.fill: parent
+        z: 3
+        active: root.editMode && !card.clickThrough
+        sourceComponent: ResizeHandles {
+          accentColor: root.resolvedAccent
+          limitColor: Commons.Color.urgent
+          textColor: Commons.Color.popups.text
+          badgeColor: Commons.Color.popups.background
+          cardRadius: root.cardRadius
+          interactive: !root.layoutSwitchPending && card.contentReady
+          badgeText: card.resizeBadge
+          hintText: card.resizeHint
+          limitText: card.resizeLimit
+          limitWidth: card.resizeLimitW
+          limitHeight: card.resizeLimitH
+          onResizeStarted: function(handle) { card.beginResize() }
+          onResizeMoved: function(handle, dx, dy, snapOff) { card.updateResize(handle, dx, dy, snapOff) }
+          onResizeFinished: function(handle, canceled) { card.finishResize(canceled) }
+          onResetRequested: function(handle) { card.resetSize(handle) }
+        }
       }
 
       Connections {
@@ -1364,11 +1729,15 @@ PanelWindow {
         target: root
         function onEditModeChanged() {
           if (card.widgetId === "systemMonitor" && cardLoader.item) cardLoader.item.editMode = root.editMode
+          if (!root.editMode && card.resizing) card.finishResize(true)
+        }
+        function onLayoutSwitchPendingChanged() {
+          if (root.layoutSwitchPending && card.resizing) card.finishResize(true)
         }
         function onWidgetConfigRefresh() {
           root.applyWidgetProps(cardLoader.item, card.widgetId)
           // Apply per-card opacity reactively
-          if (card.opacity > 0) card.opacity = card.targetOpacity
+          if (card.opacity > 0 && card.workspaceShown) card.opacity = card.targetOpacity
         }
       }
 
@@ -1400,7 +1769,7 @@ PanelWindow {
         // cursorShape must be conditional — Qt's default SizeAllCursor
         // can leak even when the handler is disabled on some versions.
         cursorShape: root.editMode ? Qt.SizeAllCursor : Qt.ArrowCursor
-        enabled: root.editMode && !card.clickThrough && !root.layoutSwitchPending
+        enabled: root.editMode && !card.clickThrough && !root.layoutSwitchPending && !card.resizing
 
         onActiveChanged: {
           if (active) {
@@ -1410,15 +1779,9 @@ PanelWindow {
             card.dragStartY = card.y
             if (!card.isManual) {
               // Convert from auto to manual
-              card.isManual = true
-              // Reparent to root's content item for free positioning
-              var p = root.contentItem
-              var localPos = card.mapToItem(p, 0, 0)
-              card.parent = p
+              var localPos = card.convertToManual()
               card.dragStartX = localPos.x
               card.dragStartY = localPos.y
-              card.x = localPos.x
-              card.y = localPos.y
             }
           }
           if (!active && card.isManual) {
@@ -1450,7 +1813,7 @@ PanelWindow {
             var options = root.shallowClone(root.config.editor || {})
             options.gap = root.cardSpacing
             var snapped = Layout.snapPosition({ x: newX, y: newY, width: card.width, height: card.height },
-              root.getAllCardRects(card.widgetId), { left: 0, top: root.barOffset, right: root.width,
+              root.getAllCardRects(card.widgetId, true), { left: 0, top: root.barOffset, right: root.width,
                 bottom: root.height - root.dockOffset }, options)
             // Resolve collisions with other cards
             var resolved = root.resolveDragCollision(card.widgetId, snapped.x, snapped.y, card.width, card.height)
@@ -1663,9 +2026,9 @@ PanelWindow {
     widgetId: root.contextMenuWidgetId
     config: root.config
     editMode: root.editMode
-    cardColor: Color.popups.background
-    borderColor: Color.popups.border
-    textColor: Color.popups.text
+    cardColor: Commons.Color.popups.background
+    borderColor: Commons.Color.popups.border
+    textColor: Commons.Color.popups.text
     accentColor: root.resolvedAccent
     visible: root.contextMenuVisible
 
@@ -1698,6 +2061,7 @@ PanelWindow {
       layoutStatus: root.layoutStatus
       layoutBusy: root.layoutSwitchPending
       cardMetrics: root.cardMetrics
+      activeWorkspace: root.activeWorkspace
       onDisplaySelected: function(name) { root.selectDisplay(name) }
       onEditorChanged: function(key, value) { root.updateEditor(key, value) }
       onUndoRequested: root.undoLayout()

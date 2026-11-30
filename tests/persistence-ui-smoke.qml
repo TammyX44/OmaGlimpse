@@ -88,7 +88,7 @@ ShellRoot {
       cfg.widgets.networkSpeed.cardHeight = 170
       cfg.widgets.networkSpeed.showHistory = false
       cfg.widgets.battery.cardHeight = 170
-      cfg.global.blurEnabled = false
+      cfg.global.cardStyle = "flat"
       var screens = []
       for (var i = 0; i < Quickshell.screens.length; i++) {
         var s = Quickshell.screens[i]

@@ -3,10 +3,12 @@ import QtQuick.Controls as Controls
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "../lib/ProcessModel.js" as Model
 import "../lib/WidgetConfig.js" as Config
 import "../lib/WidgetSizing.js" as Sizing
+import "../lib/SizeTier.js" as Tier
 import "../lib/WidgetTheme.js" as Theme
 import "../lib/WidgetTokens.js" as T
 
@@ -20,8 +22,8 @@ BorderSurface {
   property var config: ({})
   property color cardColor: Qt.rgba(0.09, 0.09, 0.10, 0.95)
   property color borderColor: Qt.rgba(1, 1, 1, 0.12)
-  property color textColor: Color.foreground
-  property color accentColor: Color.accent
+  property color textColor: Commons.Color.foreground
+  property color accentColor: Commons.Color.accent
   property real cardRadius: T.radius.card
   property real gaugeDiameter: 120
   property bool samplingEnabled: true
@@ -37,20 +39,45 @@ BorderSurface {
     Math.floor(Number(root.widgetCfg.processCount) || 5)))
   readonly property string sortBy: root.widgetCfg.sortBy === "mem" ? "mem" : "cpu"
   readonly property real widgetCardWidth: Number(root.widgetCfg.cardWidth) || 0
+  readonly property real requestedHeight: Sizing.requestedHeight(root.widgetCfg.cardHeight)
+  // Set by Widgets.qml: how many times larger than this layout the card is drawn.
+  property real contentScale: 1
+  // Narrow cards drop the secondary column so the process names keep their room.
+  readonly property bool showSecondary: root.width >= 220
+  readonly property real nameFraction: root.showSecondary ? 0.5 : 0.62
+  readonly property real valueFraction: root.showSecondary ? 0.25 : 0.38
+
+  // --- Size response (see lib/SizeTier.js and README "How cards respond to size") ---
+  readonly property real padX: Tier.padX(root.width)
+  readonly property real padY: Tier.padY(root.height)
+  readonly property real innerWidth: Math.max(0, root.width - 2 * root.padX)
+  readonly property real innerHeight: Math.max(0, root.height - 2 * root.padY)
+  readonly property real headerGap: root.innerHeight < 110 ? T.header.gapCompact : T.header.gap
+  readonly property bool showMessage: root.processes.length === 0
+  readonly property var list: Tier.listPack({ height: root.innerHeight, title: Math.ceil(heading.implicitHeight),
+    note: Math.ceil(samplingNote.implicitHeight), labels: Math.ceil(columnLabels.implicitHeight), gap: root.headerGap,
+    rowHeight: T.list.rowHeight, rowGap: T.list.rowGap, count: root.showMessage ? 1 : root.processes.length })
+  // A tall manual card shows more processes (your count is the minimum, 15 the most).
+  readonly property int displayCount: root.countFor(root.processCount, root.requestedHeight, root.innerHeight)
+  function countFor(configured, requested, inner) {
+    return requested > 0 ? Math.max(configured, Math.min(15, Tier.wholeRows(inner - 58, T.list.rowHeight, T.list.rowGap)))
+      : configured
+  }
+  readonly property bool compactHeight: !root.list.showNote
 
   color: root.cardColor
-  borderSpec: Border.surfaceSpec("widget", "border", root.borderColor, 1)
-  radius: root.cardRadius
-  padding: root.compactHeight ? T.padding.compact : T.padding.card
+  borderSpec: Tier.scaledBorder(Border.surfaceSpec("widget", "border", root.borderColor, 1), root.contentScale)
+  radius: root.cardRadius / Math.max(1, root.contentScale)
 
   width: widgetCardWidth > 0 ? widgetCardWidth : 300
-  // Measure the original Auto layout, independently of the manual viewport.
+  // Auto height: the original full layout for the configured number of rows.
   readonly property real naturalCardHeight: heading.implicitHeight + samplingNote.implicitHeight
-    + columnLabels.implicitHeight + 2 * T.header.gap + listContent.implicitHeight
-    + (listContent.implicitHeight > 0 ? T.header.gap : 0) + 2 * T.padding.card
-  readonly property real minimumCardHeight: Math.max(100, 2 * T.padding.compact + heading.implicitHeight
-    + samplingNote.implicitHeight + columnLabels.implicitHeight + 8 + 4 + T.list.rowHeight)
-  readonly property bool compactHeight: root.height < root.naturalCardHeight
+    + columnLabels.implicitHeight + 2 * T.header.gap + root.autoListHeight
+    + (root.autoListHeight > 0 ? T.header.gap : 0) + 2 * T.padding.card
+  readonly property int autoRows: root.showMessage ? 1 : Math.min(root.processes.length, root.processCount)
+  readonly property real autoListHeight: root.autoRows * T.list.rowHeight + Math.max(0, root.autoRows - 1) * T.list.rowGap
+  readonly property real minimumCardHeight: Sizing.minCardHeight
+  readonly property real minimumCardWidth: Sizing.minCardWidth
   height: Sizing.cardHeight(root.widgetCfg.cardHeight, root.naturalCardHeight, root.minimumCardHeight)
 
 
@@ -86,7 +113,9 @@ BorderSurface {
   }
 
   function updateRanking() {
-    root.processes = Model.topProcesses(root.sampledProcesses, root.sortBy, root.processCount)
+    // Read fresh (not the displayCount binding): change handlers can run before it updates.
+    root.processes = Model.topProcesses(root.sampledProcesses, root.sortBy,
+      root.countFor(root.processCount, root.requestedHeight, root.innerHeight))
   }
 
   function refresh() {
@@ -216,26 +245,28 @@ BorderSurface {
     }
   }
   onProcessCountChanged: root.updateRanking()
+  // Deferred: the new count changes the list, which must not feed back into the size in the same pass.
+  onDisplayCountChanged: Qt.callLater(root.updateRanking)
   onSortByChanged: root.updateRanking()
 
   Item {
     id: content
     objectName: "widgetSizingContent"
-    anchors.left: parent.left
-    anchors.right: parent.right
-    anchors.verticalCenter: parent.verticalCenter
-    anchors.leftMargin: T.padding.card
-    anchors.rightMargin: T.padding.card
-    height: Math.min(header.implicitHeight + listViewport.anchors.topMargin + listContent.implicitHeight,
-      Math.max(0, root.height - 2 * root.padding))
+    x: root.padX
+    y: root.padY + (root.innerHeight - height) / 2
+    width: root.innerWidth
+    height: root.list.blockHeight
 
     Column {
       id: header
       width: parent.width
-      spacing: root.compactHeight ? T.header.gapCompact : T.header.gap
+      spacing: root.headerGap
 
       Text {
         id: heading
+        visible: root.list.showTitle
+        width: parent.width
+        elide: Text.ElideRight
         textFormat: Text.PlainText
         text: "TOP PROCESSES"
         color: root.textColor
@@ -247,17 +278,21 @@ BorderSurface {
 
       Text {
         id: samplingNote
+        visible: root.list.showNote
         width: parent.width
+        elide: Text.ElideRight
         textFormat: Text.PlainText
         text: !root.samplingActive ? "Sampling paused"
           : "CPU: 100% = one core" + (root.sampleReady ? "" : " · Measuring…")
         color: Theme.resolveMutedColor(root.textColor)
         font.family: Style.font.family
         font.pixelSize: T.type.caption
+        font.weight: T.weight.semibold
       }
 
       Row {
         id: columnLabels
+        visible: root.list.showLabels
         width: parent.width
         spacing: 0
 
@@ -269,7 +304,8 @@ BorderSurface {
           font.pixelSize: T.type.label
           font.weight: T.weight.bold
           font.letterSpacing: T.tracking.tight
-          width: parent.width * 0.5
+          elide: Text.ElideRight
+          width: parent.width * root.nameFraction
         }
         Text {
           textFormat: Text.PlainText
@@ -279,11 +315,12 @@ BorderSurface {
           font.pixelSize: T.type.label
           font.weight: T.weight.bold
           font.letterSpacing: T.tracking.tight
-          width: parent.width * 0.25
+          width: parent.width * root.valueFraction
           horizontalAlignment: Text.AlignRight
         }
         Text {
           textFormat: Text.PlainText
+          visible: root.showSecondary
           text: root.sortBy === "mem" ? "CPU" : "MEM"
           color: Theme.resolveDimColor(root.textColor)
           font.family: Style.font.family
@@ -296,18 +333,39 @@ BorderSurface {
       }
     }
 
+    // Messages take the first row's place.
+    Text {
+      objectName: "listCardMessage"
+      visible: root.showMessage && root.list.shownRows > 0
+      y: root.list.listY
+      width: parent.width
+      height: root.list.viewportHeight
+      verticalAlignment: Text.AlignVCenter
+      elide: Text.ElideRight
+      wrapMode: Text.Wrap
+      maximumLineCount: Math.max(1, Math.floor(height / 15))
+      textFormat: Text.PlainText
+      text: root.errorMessage !== "" ? root.errorMessage
+        : !root.samplingActive ? "Sampling paused"
+        : !root.hasLoaded ? "Loading process data..." : "No processes found"
+      color: root.errorMessage !== "" ? Theme.resolveStatusColor(Commons.Color.urgent) : Theme.resolveMutedColor(root.textColor)
+      font.family: Style.font.family
+      font.pixelSize: T.type.body
+      font.weight: T.weight.semibold
+    }
+
+    // Whole rows only: the viewport is a whole number of rows and scrolling
+    // settles on a row, so no row is ever half shown.
     Flickable {
       id: listViewport
       objectName: "listCardViewport"
-      anchors.top: header.bottom
-      anchors.topMargin: listContent.implicitHeight > 0
-        ? (root.compactHeight ? T.header.gapCompact : T.header.gap) : 0
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.bottom: parent.bottom
+      visible: !root.showMessage
+      y: root.list.listY
+      width: parent.width
+      height: root.list.viewportHeight
       clip: true
       contentWidth: width
-      contentHeight: listContent.implicitHeight
+      contentHeight: listContent.height
       flickableDirection: Flickable.VerticalFlick
       boundsBehavior: Flickable.StopAtBounds
       activeFocusOnTab: true
@@ -315,32 +373,44 @@ BorderSurface {
       Accessible.name: "Top processes"
       Accessible.description: "Scroll with the mouse wheel, arrow keys, Page Up or Page Down."
 
+      readonly property real step: root.list.pitch
       function scrollTo(position) {
         cancelFlick()
-        contentY = Math.max(0, Math.min(position, Math.max(0, contentHeight - height)))
+        var max = Math.max(0, contentHeight - height)
+        contentY = Math.max(0, Math.min(max, Math.round(position / step) * step))
       }
       onContentHeightChanged: scrollTo(contentY)
       onHeightChanged: scrollTo(contentY)
+      onMovementEnded: scrollTo(contentY)
       Keys.onPressed: function(event) {
         switch (event.key) {
-        case Qt.Key_Up: scrollTo(contentY - 32); break
-        case Qt.Key_Down: scrollTo(contentY + 32); break
-        case Qt.Key_PageUp: scrollTo(contentY - height); break
-        case Qt.Key_PageDown: scrollTo(contentY + height); break
+        case Qt.Key_Up: scrollTo(contentY - step); break
+        case Qt.Key_Down: scrollTo(contentY + step); break
+        case Qt.Key_PageUp: scrollTo(contentY - Math.max(1, root.list.shownRows) * step); break
+        case Qt.Key_PageDown: scrollTo(contentY + Math.max(1, root.list.shownRows) * step); break
         case Qt.Key_Home: scrollTo(0); break
         case Qt.Key_End: scrollTo(contentHeight); break
         default: event.accepted = false; return
         }
         event.accepted = true
       }
+      WheelHandler {
+        // One notch moves one row, so the list always rests on a whole row.
+        onWheel: function(event) {
+          var notches = event.angleDelta.y / 120
+          if (notches === 0) notches = event.pixelDelta.y / listViewport.step
+          listViewport.scrollTo(listViewport.contentY - Math.round(notches || 0) * listViewport.step)
+        }
+      }
       TapHandler { onTapped: listViewport.forceActiveFocus() }
       Controls.ScrollBar.vertical: Controls.ScrollBar {
         parent: content
-        x: listViewport.width + 6
+        x: listViewport.width + Math.min(6, root.padX - 7)
         y: listViewport.y
         height: listViewport.height
         width: 6
-        policy: Controls.ScrollBar.AsNeeded
+        // Only when there is a whole row to scroll to (rounding must not show it).
+        policy: listViewport.contentHeight > listViewport.height + 0.5 ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
         contentItem: Rectangle {
           implicitWidth: 6
           radius: T.radius.bar
@@ -352,38 +422,7 @@ BorderSurface {
       Column {
         id: listContent
         width: listViewport.width
-        spacing: T.list.rowGap
-
-        Text {
-          width: parent.width
-          visible: root.samplingActive && !root.hasLoaded && root.processes.length === 0
-          textFormat: Text.PlainText
-          text: "Loading process data..."
-          color: Theme.resolveMutedColor(root.textColor)
-          font.family: Style.font.family
-          font.pixelSize: T.type.body
-        }
-
-        Text {
-          width: parent.width
-          visible: root.errorMessage !== ""
-          textFormat: Text.PlainText
-          text: root.errorMessage
-          color: Color.urgent
-          font.family: Style.font.family
-          font.pixelSize: T.type.body
-          wrapMode: Text.Wrap
-        }
-
-        Text {
-          width: parent.width
-          visible: root.samplingActive && root.hasLoaded && root.errorMessage === "" && root.processes.length === 0
-          textFormat: Text.PlainText
-          text: "No processes found"
-          color: Theme.resolveMutedColor(root.textColor)
-          font.family: Style.font.family
-          font.pixelSize: T.type.body
-        }
+        spacing: root.list.pitch - T.list.rowHeight
 
         Repeater {
           model: root.processes
@@ -403,39 +442,38 @@ BorderSurface {
               color: root.textColor
               font.family: Style.font.family
               font.pixelSize: T.type.body
+              font.weight: T.weight.semibold
               elide: Text.ElideRight
-              width: parent.width * 0.5
+              width: parent.width * root.nameFraction
               anchors.verticalCenter: parent.verticalCenter
-            }
-
-            Item {
-              width: parent.width * 0.25
-              height: parent.height
-              anchors.verticalCenter: parent.verticalCenter
-
-              Text {
-                anchors.fill: parent
-                textFormat: Text.PlainText
-                text: Model.formatPercent(root.sortBy === "mem"
-                  ? procRow.modelData.mem : procRow.modelData.cpu)
-                color: Theme.resolveSecondaryColor(root.textColor)
-                font.family: Style.font.family
-                font.pixelSize: T.type.body
-                horizontalAlignment: Text.AlignRight
-                verticalAlignment: Text.AlignVCenter
-                anchors.verticalCenter: parent.verticalCenter
-              }
             }
 
             Text {
+              width: parent.width * root.valueFraction
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: Model.formatPercent(root.sortBy === "mem"
+                ? procRow.modelData.mem : procRow.modelData.cpu)
+              color: Theme.resolveSecondaryColor(root.textColor)
+              font.family: Style.font.family
+              font.pixelSize: T.type.body
+              font.weight: T.weight.semibold
+              horizontalAlignment: Text.AlignRight
+              elide: Text.ElideLeft
+            }
+
+            Text {
+              visible: root.showSecondary
               textFormat: Text.PlainText
               text: Model.formatPercent(root.sortBy === "mem"
                 ? procRow.modelData.cpu : procRow.modelData.mem)
               color: Theme.resolveMutedColor(root.textColor)
               font.family: Style.font.family
               font.pixelSize: T.type.body
+              font.weight: T.weight.semibold
               width: parent.width * 0.25
               horizontalAlignment: Text.AlignRight
+              elide: Text.ElideLeft
               anchors.verticalCenter: parent.verticalCenter
             }
           }
@@ -446,7 +484,7 @@ BorderSurface {
     Rectangle {
       objectName: "listCardFocus"
       anchors.fill: listViewport
-      visible: listViewport.activeFocus
+      visible: listViewport.activeFocus && listViewport.visible
       color: "transparent"
       border.width: 1
       border.color: root.accentColor

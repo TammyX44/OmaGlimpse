@@ -136,11 +136,12 @@ ShellRoot {
       }
       function test_compact_selector_geometry_and_focus() {
         var cfg = Config.deepMerge({}, root.testConfig)
-        cfg.widgets.systemMonitor.cardWidth = 200
-        cfg.widgets.systemMonitor.cardHeight = 100
+        // A short wide card: compact labels under the rings.
+        cfg.widgets.systemMonitor.cardWidth = 391
+        cfg.widgets.systemMonitor.cardHeight = 170
         root.testConfig = cfg
         wait(50)
-        compare(card.height, 110)
+        compare(card.height, 170)
         compare(slot.compact, true)
         slot.animationsEnabled = false
         slot.forceActiveFocus()

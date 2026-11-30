@@ -172,7 +172,9 @@ test('an absent MPRIS player has a stable empty artwork key', () => {
 // production logic, including any helpers added to reset a player switch.
 function timingState(activePlayer, overrides = {}) {
   const scope = { Date, MprisPlaybackState, root: { activePlayer, samplingEnabled: true, visible: true,
-    livePosition: 55, positionSampleAt: 0, seeking: false, seekPreview: 0, ...overrides } }
+    livePosition: 55, positionSampleAt: 0, seeking: false, seekPreview: 0,
+    // Size tiers: a normal card shows its timeline and controls.
+    timelineShown: true, controlsShown: true, ...overrides } }
   vm.createContext(scope)
   for (const match of source.matchAll(/^  function (\w+)\(/gm)) {
     vm.runInContext(extractFunction(match[1]), scope)
@@ -506,7 +508,8 @@ for (const showControls of [true, false]) {
         root.width = width
         for (const requested of [80, 100, 110, 120, 122, 139, 140, 150, 160, 179, 180, 220, 240, 259, 260, 360, 400, 1000]) {
           root.widgetCfg.cardHeight = requested
-          const expected = Math.max(showControls ? 100 : 80, requested)
+          // Any height down to the shared 56-px floor is honoured.
+          const expected = Math.max(56, requested)
           const neighborY = 257 + expected + 12
           for (const state of mediaStates) {
             Object.assign(root, state)
@@ -521,7 +524,7 @@ for (const showControls of [true, false]) {
               assert.equal(placeholderHeight + 2 * contentY, root.height, label)
               continue
             }
-            assert.ok(metadata.width >= 90, `${label}: metadata too narrow`)
+            assert.ok(metadata.width >= 90, `${label}: metadata too narrow (${metadata.width}, art ${artBox.width}, transport ${transportRow.width})`)
             assert.ok(metadata.x >= 0 && metadata.x + metadata.width <= content.width, label)
             assert.ok(metadata.y >= 0 && metadata.y + metadata.height <= trackInfo.height, `${label}: metadata exceeds track row`)
             assert.equal(artBox.height, artBox.width, `${label}: distorted art`)

@@ -1,0 +1,6 @@
+{"widgets":{
+  "systemMonitor":{"enabled":true,"workspaces":[1]},
+  "media":{"enabled":true,"workspaces":[4]},
+  "battery":{"enabled":true},
+  "topProcesses":{"enabled":true,"x":500,"y":420,"workspaces":[1,2]},
+  "networkSpeed":{"enabled":false},"diskUsage":{"enabled":false},"temperature":{"enabled":false}}}

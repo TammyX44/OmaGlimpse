@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.3.1" src="https://img.shields.io/badge/version-3.3.1-blue">
+  <img alt="Version 3.4.0" src="https://img.shields.io/badge/version-3.4.0-blue">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Omarchy plugin" src="https://img.shields.io/badge/Omarchy-plugin-orange">
   <img alt="Quickshell and QML" src="https://img.shields.io/badge/Quickshell-QML-lightgrey">
@@ -20,11 +20,13 @@
 
 ## Highlights
 
-- **Follows your Omarchy theme.** Colors update with the theme, or switch on custom colors, opacity and blur in settings.
+- **Follows your Omarchy theme.** Colors update with the theme, or switch on custom colors, opacity and card material in settings.
 - **Seven cards.** System monitor, battery and power, media, top processes, network, disks and temperatures. Four are on by default.
 - **Multi-GPU aware.** One GPU gauge cycles through every detected GPU by scroll, drag, arrow keys or hover arrows. Intel, NVIDIA and AMD readings are supported.
 - **Monitor-aware layouts.** Each monitor setup remembers its own layout. Save named layouts such as Work or Gaming.
-- **Sizes that adapt.** Width and height sliders each have an **Auto** reset. Short cards switch to compact layouts instead of stretching.
+- **Sizes that adapt.** Width and height sliders each have an **Auto** reset, and in edit mode you can drag a card's edges and corners. Every card re-lays itself out to fill whatever size you give it, from 120 x 56 px up.
+- **Per-workspace cards.** Show a card only on the workspaces you list, such as `1, 3-5`. Hidden cards stop sampling.
+- **Warns when a reading stays high.** A small status dot and subtle tint turn amber, then red, when a card's main reading stays high for a few seconds.
 - **Light on resources.** Collectors pause while the session is locked, the display is off or the overlay is hidden, and slow down in power-saver mode.
 - **Safe by design.** Remote album art is size-limited and sanitized, and settings paste is bounded and never watches the clipboard. The plugin installs no packages and asks for no elevated privileges.
 
@@ -32,15 +34,25 @@
 
 | Card | Shows | Options in settings |
 | --- | --- | --- |
-| **System Monitor** | CPU and memory gauges, plus one GPU gauge that switches between detected GPUs. | Show or hide each gauge, choose the GPU, name each detected GPU, gauge size, update interval. |
+| **System Monitor** | CPU and memory gauges, each with a one-minute trend line underneath, plus one GPU gauge that switches between detected GPUs. | Show or hide each gauge, trend lines on or off, choose the GPU, name each detected GPU, gauge size, update interval. |
 | **Battery & Power** | Charge and battery energy flow (UPower), plus power-profile buttons when the system supports them. | Show power (W), show power profiles, gauge size. |
 | **Media Player** | Track details, album art, timeline and playback controls for an MPRIS player. | Show album art, show playback controls. |
 | **Top Processes** | Processes ranked by recent CPU or memory use. | Process count, sort by CPU or memory, update interval. |
 | **Network Speed** | Live download and upload rates and a short traffic history. Off by default. | Interface (automatic or chosen), gauge scale (automatic or fixed MB/s), history graph on or off. |
 | **Disk Usage** | Usage of mounted filesystems; pseudo-filesystems are filtered out. Off by default. | Update interval. |
-| **Temperature** | CPU and GPU sensors and fan speed where available. Off by default. | CPU, GPU and fan toggles, Celsius or Fahrenheit. |
+| **Temperature** | CPU and GPU sensors and fan speed where available, with a one-minute trend of the hottest sensor. Off by default. | CPU, GPU and fan toggles, trend line on or off, Celsius or Fahrenheit. |
 
 Every card can also be moved, resized, given an opacity and, optionally, set to **click-through** so it ignores mouse input.
+
+## Card style
+
+Cards have three global material styles in settings:
+
+- **Flat** — the classic translucent card surface.
+- **Frosted** — the default. Hyprland blurs what is behind each rounded card, and the plugin adds a restrained theme-coloured tint, top highlight and 1 px inner edge.
+- **Liquid** — adds refraction over supported still wallpapers, with a clearer tint and stronger edge light. A static inner contour replaces the refraction when wallpaper sampling is unavailable.
+
+**Material strength** runs from clear glass (0) to a heavy frost (100). On a still wallpaper the card blurs that image itself, up to about 48 px, and deepens the tint, edge and shadow. Hyprland's `decoration.blur` settings still apply underneath and are not changed by the slider. A video wallpaper is not sampled, so the slider only changes tint, edge and shadow there. Quickshell cannot report whether the compositor accepted the blur request, so Frosted and Liquid keep enough tint to remain readable even when compositor blur is unavailable; there are no animated effects to disable for reduced motion. Older `blurEnabled` / `blurIntensity` settings migrate automatically to Flat/Frosted and Material strength.
 
 ## Screenshots
 
@@ -130,7 +142,56 @@ Save a named arrangement such as Work or Gaming and load it later. Replacing or 
 
 Each card's expanded settings have independent **Card Width** and **Card Height** sliders, each with an **Auto** reset. Height defaults to Auto, so existing layouts are unchanged.
 
-Shorter cards use compact layouts: artwork and gauges stay proportional, media controls reflow, battery details sit beside the gauge, and network rates switch to a numeric view while the optional history graph stays visible. Process and disk lists scroll beneath fixed headings instead of growing the card. Only a small readability minimum is enforced (80 to 110 px for the default cards, depending on content), and text and controls are never stretched. Height changes are part of Undo, named layouts and monitor layouts. Older saved layouts restore Auto height.
+In edit mode you can also drag a card's edges and corners to resize it, to any size you like: from 120 x 56 px to the usable screen area, on any monitor size or aspect ratio. Dragging is never blocked: a card can grow over its neighbours, and the card you resized is brought to the front. A badge shows the size as you drag. Sizes snap to a 10 px step and to nearby cards' widths and heights as a soft assist; hold **Alt** to turn snapping off for exact sizes. Snapping is sticky (a step only changes 3 px past its midpoint), so a hand resting on a boundary never makes the card flicker. Double-click an edge or corner to return that side to Auto. Each resize is one undo step, and what you see while dragging is exactly what is saved. Grab areas never cover more than a third of a side, so even the smallest card can still be moved.
+
+### How cards respond to size
+
+A card is exactly the size you give it, and it fills that size: there is no fixed minimum height per card, no clipped or overlapping text, and no half-shown rows. Two mechanisms work together:
+
+- **Layout tiers.** Inside its box each card picks, from the box alone, the arrangement that shows the most at a readable size, so the look you preview while dragging is the look you get after a restart:
+  - **System Monitor, Network Speed:** rings in the rows and columns that give the largest ring, with labels under them (compact labels on short cards), labels beside them on wide strips, or plain `CPU 34%` lines when no ring would be readable. Labels grow with large rings, trend graphs take spare room without costing ring size, and a ring never shrinks while you make the card bigger.
+  - **Battery:** ring over label, status and profile buttons; ring beside them; or one line on short strips. Profile buttons stay unless dropping them buys a much bigger ring.
+  - **Temperature:** reading, status and sensors scale together, side by side, stacked, or in one line on strips; the trend takes the height left over.
+  - **Top Processes, Disk Usage:** the heading, column labels and note appear by priority, the list shows whole rows only (scrolling settles on a row), and spare height spaces the rows out. A tall Top Processes card shows more processes than the configured count (up to 15).
+  - **Media:** a one-row strip under 100 px (play/pause stays even on the narrowest strip), the classic row, or the artwork on top in tall cards.
+- **Content scale.** Once a card is larger than its Auto size in both directions, its layout is drawn larger, continuously, so a big card shows big, crisp text, rings and graphs instead of a small layout in the middle. Corner radius and border keep the theme's size, and graphs and artwork are rendered at the larger size so nothing looks blurry.
+
+Auto sizes, and cards with only a width set, keep their classic look (rings grow with extra width, as before).
+
+</details>
+
+<details>
+<summary><strong>Show on workspaces</strong></summary>
+
+&nbsp;
+
+Each card's expanded settings have a **Workspaces** field. Type workspace numbers and ranges such as `1, 3-5` (numbers 1 to 99, in any order, separated by commas or spaces) and the card shows only on those Hyprland workspaces; it fades out when you leave them and back in when you return. Press Enter or leave the field to save. Text that is not understood is not saved: the field names what it could not read and keeps the last good rule. **All** (or an empty field) shows the card everywhere, which is also what older config files without the setting do.
+
+- A card never vanishes because the workspace is unknown: with no workspace information, or on a special workspace such as the scratchpad, every card shows. A card ruled to `6` stays hidden on workspace 100, which a rule cannot list.
+- A card hidden by its rule stops its own sampling. A collector shared between cards (such as the GPU collector used by System Monitor and Temperature) keeps running while any card that needs it is visible. A card shown again starts from fresh readings and, for the sustained-reading warning, from calm.
+- Cards hidden by a rule do not block or snap a card you are dragging. Edit mode still follows the rule, so a card ruled to other workspaces is not shown while you edit here.
+- The rule is saved per card as a list of numbers (`"workspaces": [1, 3, 4, 5]`).
+
+</details>
+
+<details>
+<summary><strong>Sustained high-reading warning</strong></summary>
+
+&nbsp;
+
+When a card's main reading stays high, a subtle tint across the card and one 6 px status dot in the top-right corner turn amber, and red if it gets worse. There is no outline or glow. The tint is drawn above the card surface but below the content, so it does not dim readings, and the indicator works at every card size, with trends, in edit mode and with workspace rules. Colours come from your theme (its warning and urgent colours), and red has a slightly stronger tint so the two levels differ without relying on colour alone. Fades follow the shell's reduced-motion setting; with reduced motion the static dot is the state indicator.
+
+| Card | Reading | Amber at | Red at | Amber / red settle back at |
+| --- | --- | --- | --- | --- |
+| System Monitor | CPU | 85% | 95% | 80% / 90% |
+| System Monitor | Memory | 90% | 96% | 88% / 94% |
+| Temperature | Hottest enabled sensor (always compared in Celsius) | 78 °C | 85 °C (the card's "Critical") | 75 °C / 82 °C |
+| Disk Usage | Fullest filesystem | 90% | 97% | 89% / 96% |
+| Battery & Power | Charge, only while discharging | 20% or lower | 10% or lower | 22% / 12% or higher |
+
+Amber and red are at or above the value shown (CPU, memory, temperature, disk), settling back at or below the last column; the battery is the other way round. A level appears only after the reading has stayed past its threshold for **5 seconds**, so a brief spike stays quiet, and leaves only after it has stayed back past the threshold by the margin shown for **3 seconds**, so a reading hovering on a line does not flicker. System Monitor shows the worse of CPU and memory. A reading that is unavailable (a dash on the card) is not counted as low or high: it never starts a warning, and a warning that is showing settles back after 3 seconds without a reading, for example when the battery goes on the charger. A card hidden by a workspace rule or paused with the overlay starts calm when it comes back.
+
+It is on by default. Turn it off for every card under the global **Warn on sustained high readings** setting, or for one card in that card's settings. The settings are saved as `global.readingAlerts` and `widgets.<card>.readingAlert`, and older files without them have the warning on. The logic lives in `lib/ReadingAlert.js` and has unit tests; the tint and dot are drawn by `components/AlertRim.qml`.
 
 </details>
 
@@ -139,7 +200,7 @@ Shorter cards use compact layouts: artwork and gauges stay proportional, media c
 
 &nbsp;
 
-All card collectors pause while the session is locked, the selected display is powered off, or the overlay is hidden. In power-saver mode, sampling intervals become three times longer, with an immediate refresh on resume. UPower and MPRIS keep their normal event-driven updates. Lock and display state are checked by bounded IPC calls every two seconds, and a failed check keeps the last known state. This reduces polling. It is not a claim of zero CPU use.
+All card collectors pause while the session is locked, the selected display is powered off, the overlay is hidden, or a card is hidden by its workspace rule. In power-saver mode, sampling intervals become three times longer, with an immediate refresh on resume. UPower and MPRIS keep their normal event-driven updates. Lock and display monitoring respond to logind and Hyprland events, with bounded fallback checks that retain the last known state if a check fails.
 
 - **Top Processes** measures changes in process CPU ticks between snapshots. 100% is one fully busy logical CPU, so multithreaded processes can exceed 100%. A first sample or a reused PID shows a dash until there is a valid baseline. Memory is available immediately.
 - **Power profiles** update promptly from service notifications. Hardware confirmation still follows a requested change, and a ten-second firmware check (thirty seconds in saver mode) catches hotkeys that bypass the service. Pending and failed requests are shown.
@@ -219,10 +280,13 @@ Widgets.qml           Desktop overlay: layout, settings, config persistence, IPC
 SettingsButton.qml    Bar button that opens settings
 widgets/              The seven cards plus GPU and artwork parts
 components/           Shared UI: gauges, toggles, dropdowns, context menu,
-                      safe text field, sampling policy
-settings/             Settings panel, layout editor and size controls
+                      safe text field, sampling policy, resize handles,
+                      alert rim, workspace tracker
+settings/             Settings panel, layout editor, size and workspace controls
 lib/                  Pure JavaScript: config, models, theme, design tokens,
-                      sizing, layout profiles, sampling, GPU, network history
+                      sizing and resize geometry, card size tiers, layout
+                      profiles, workspace rules, reading alerts, sampling,
+                      GPU, network history
 scripts/              Helper processes: process and media snapshots, album art
                       fetching, bounded clipboard paste, GPU discovery
 tests/                Node, Python and QML checks, plus the collector benchmark
@@ -232,7 +296,7 @@ docs/                 Project notes, such as the widget audit
 
 ## Development
 
-CI runs the Node tests, validates `manifest.json` and runs the Python tests. The full local set:
+CI runs the Node tests, validates `manifest.json` and runs the Python tests. `sh tests/run-all.sh` runs everything below plus a strict resize sweep. The full local set:
 
 ```bash
 node --test tests/*.test.cjs
@@ -247,6 +311,9 @@ sh tests/run-sizing-qml-tests.sh
 LIST_CARD_QML_TESTS=1 node --test tests/list-card-resizing.test.cjs
 node --test tests/media-resizing.test.cjs
 GAUGE_QML_TESTS=1 node --test tests/gauge-breakpoints.test.cjs
+RING_QML_TESTS=1 node --test tests/ring-scaling.test.cjs
+HISTORY_QML_TESTS=1 node --test tests/history-graphs.test.cjs
+sh tests/run-resize-sweep.sh --strict   # every card at a grid of sizes; SWEEP_OUT=dir saves PNGs
 ```
 
 The QML checks need an installed Omarchy shell, Quickshell and QtTest. Set `OMARCHY_SHELL_DIR` if the shell is not at `/usr/share/omarchy/shell`. They use temporary settings and simulated Intel, NVIDIA and AMD telemetry, and they leave your desktop settings untouched.
@@ -266,7 +333,7 @@ The [local 3.2.0 results](tests/benchmark-results-2026-10-10.json) show lower CP
 
 ## Roadmap
 
-Planned ideas include workspace-aware card visibility and further visual polish. These are proposals, not commitments or dates.
+Planned ideas include further visual polish. These are proposals, not commitments or dates.
 
 ## Credits
 

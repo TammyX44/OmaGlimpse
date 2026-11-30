@@ -99,13 +99,33 @@ ShellRoot {
         compare(findChild(card, "networkSampleTimer").running, true)
         card.samplingEnabled = false
         compare(findChild(card, "networkSampleTimer").running, false)
-        compare(card.history.length, 0)
+        // A pause (workspace rule, lock) keeps the graph; only the counters go.
+        compare(card.history.length, 1)
         compare(card.prevTime, 0)
         card.updateNet(raw("test0", 9000000, 9000000), 20000)
         compare(card.prevTime, 0)
         card.samplingEnabled = true
         card.updateNet(raw("test0", 9000000, 9000000), 20000)
         compare(card.sampleReady, false)
+        compare(card.history.length, 2)
+        compare(card.history[1].gap, true)
+        card.updateNet(raw("test0", 9000000 + 1048576, 9000000), 21000)
+        compare(card.sampleReady, true)
+        compare(card.rxSpeed, 1048576)
+        compare(card.history.length, 3)
+        compare(card.history[2].gap, false)
+        // Resuming takes the second reading soon, not a whole interval later
+        // (real /proc/net/dev reads of the primary interface here).
+        card.config = {widgets: {networkSpeed: {interface: "auto", refreshInterval: 5000, cardWidth: 180}}}
+        tryVerify(function() { return card.sampleReady }, 6000)
+        card.samplingEnabled = false
+        compare(card.sampleReady, false)
+        card.samplingEnabled = true
+        compare(card.sampleReady, false)
+        tryVerify(function() { return card.sampleReady }, 1200, "second reading within ~300 ms, not 5 s")
+        card.config = {widgets: {networkSpeed: {interface: "test0", refreshInterval: 1000, cardWidth: 180}}}
+        card.resetBaseline()
+        card.updateNet(raw("test0", 9000000, 9000000), 20000)
         card.visible = false
         compare(findChild(card, "networkSampleTimer").running, false)
         compare(card.prevTime, 0)
@@ -136,8 +156,8 @@ ShellRoot {
       function test_fixed_and_fit() {
         var graph = findChild(card, "networkHistoryGraph")
         verify(graph.visible)
-        verify(graph.width <= card.width - 40)
-        verify(card.effectiveGaugeDiameter * 2 + 8 <= card.width - 40)
+        verify(graph.logicalWidth <= card.width - 2 * card.padX + 0.01)
+        verify(card.effectiveGaugeDiameter * 2 + 8 <= card.width - 2 * card.padX + 0.01)
         var height = card.height
         card.config = {widgets: {networkSpeed: {interface: "test0", scaleMode: "fixed", scaleLimitMbps: 5, showHistory: false, cardWidth: 180}}}
         compare(card.scaleBytes, 5242880)

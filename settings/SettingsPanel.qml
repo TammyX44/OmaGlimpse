@@ -3,13 +3,15 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "../lib/WidgetConfig.js" as Config
 import "../lib/WidgetTheme.js" as Theme
+import "../lib/ReadingAlert.js" as Alert
 import "../components"
 
 // Full settings panel for the desktop widgets plugin.
-// Opens as a centered overlay PanelWindow with a dark scrim.
+// Opens as an overlay PanelWindow docked to the right edge, with no dimming scrim.
 // All changes write through signals back to Widgets.qml which persists them.
 PanelWindow {
   id: panel
@@ -22,14 +24,15 @@ PanelWindow {
   property string layoutStatus: ""
   property bool layoutBusy: false
   property var cardMetrics: ({})
+  property int activeWorkspace: -1
   signal displaySelected(string name)
   signal editorChanged(string key, var value)
   signal undoRequested()
   signal namedLayoutRequested(string name, string action)
-  property color accentColor: Color.accent
-  property color textColor: Color.foreground
-  property color cardColor: Color.popups.background
-  property color borderColor: Color.popups.border
+  property color accentColor: Commons.Color.accent
+  property color textColor: Commons.Color.foreground
+  property color cardColor: Commons.Color.popups.background
+  property color borderColor: Commons.Color.popups.border
 
   signal widgetConfigChanged(string widgetId, string key, var value)
   signal globalConfigChanged(string key, var value)
@@ -232,10 +235,13 @@ PanelWindow {
     }
   }
 
-  // --- Scrim background ---
+  // --- Click-away area ---
+  // No dimming scrim: the cards stay fully visible while the settings are
+  // open, so changes to card style, material strength, sizes and positions can
+  // be judged live. A click outside the card still closes the panel.
   Rectangle {
     anchors.fill: parent
-    color: Qt.rgba(0, 0, 0, 0.5)
+    color: "transparent"
 
     MouseArea {
       anchors.fill: parent
@@ -247,7 +253,11 @@ PanelWindow {
   BorderSurface {
     id: settingsCard
     objectName: "widgetSettingsCard"
-    anchors.centerIn: parent
+    // Docked to the right edge on normal screens, so it does not cover the
+    // middle of the desktop where the cards usually sit; centred on narrow ones.
+    readonly property bool dockRight: parent.width >= 1100
+    anchors.verticalCenter: parent.verticalCenter
+    x: dockRight ? parent.width - width - 24 : (parent.width - width) / 2
     width: Math.min(560, Math.max(320, parent.width - 40))
     height: Math.min(820, parent.height - 40)
     color: panel.cardColor
@@ -376,7 +386,7 @@ PanelWindow {
             visible: panel.configError !== "" || panel.saveStatus !== ""
             text: panel.configError || panel.saveStatus
             textFormat: Text.PlainText
-            color: panel.configError ? Color.urgent : panel.textColor
+            color: panel.configError ? Commons.Color.urgent : panel.textColor
             font.family: Style.font.family
             font.pixelSize: 12
             wrapMode: Text.WordWrap
@@ -401,7 +411,7 @@ PanelWindow {
             width: parent.width
             visible: panel.layoutWarning !== ""
             text: panel.layoutWarning
-            color: Color.urgent
+            color: Commons.Color.urgent
             font.family: Style.font.family
             font.pixelSize: 12
             wrapMode: Text.WordWrap
@@ -489,25 +499,60 @@ PanelWindow {
             }
           }
 
-          // Liquid glass blur toggle
-          Toggle {
+          // Card style
+          Row {
             width: parent.width
-            label: "Liquid glass blur"
-            description: "Blur the wallpaper behind cards for a frosted glass effect."
-            checked: panel.globalBool("blurEnabled", true)
-            onClicked: panel.globalConfigChanged("blurEnabled", !panel.globalBool("blurEnabled", true))
+            spacing: 12
+            height: 36
+
+            Text {
+              textFormat: Text.PlainText
+              text: "Card Style"
+              color: panel.textColor
+              font.family: Style.font.family
+              font.pixelSize: 13
+              width: 120
+              anchors.verticalCenter: parent.verticalCenter
+            }
+
+            WidgetDropdown {
+              width: parent.width - 120 - 12
+              height: 36
+              label: "Card style"
+              showLabel: false
+              value: (panel.config.global && panel.config.global.cardStyle) || "frosted"
+              hostActive: panel.visible
+              dismissRevision: panel.menuRevision
+              options: [
+                { value: "flat", label: "Flat" },
+                { value: "frosted", label: "Frosted" },
+                { value: "liquid", label: "Liquid" }
+              ]
+              onChanged: function(value) { panel.globalConfigChanged("cardStyle", value) }
+            }
           }
 
-          // Blur intensity slider
+          Text {
+            width: parent.width
+            text: "0 is clear glass and 100 is a heavy frost. On a still wallpaper the card blurs that image itself, from none to about 48 px, and deepens the tint, edge and shadow. Hyprland's blur is separate and is not changed here. A video wallpaper cannot be sampled, so the slider only changes tint, edge and shadow."
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            color: Qt.rgba(panel.textColor.r, panel.textColor.g, panel.textColor.b, 0.65)
+            font.family: Style.font.family
+            font.pixelSize: 11
+            bottomPadding: 4
+          }
+
+          // Material strength slider
           Column {
             width: parent.width
             spacing: 4
             height: 58
-            visible: panel.globalBool("blurEnabled", true)
+            visible: ((panel.config.global && panel.config.global.cardStyle) || "frosted") !== "flat"
 
             Text {
               textFormat: Text.PlainText
-              text: "Glass transparency"
+              text: "Material strength"
               color: panel.textColor
               font.family: Style.font.family
               font.pixelSize: 12
@@ -524,17 +569,17 @@ PanelWindow {
               PanelSlider {
                 width: parent.width - 50 - 12
                 height: 36
-                value: panel.globalValue("blurIntensity", 50)
+                value: panel.globalValue("materialStrength", 55)
                 minimum: 0
                 maximum: 100
                 step: 5
                 integer: true
-                onMoved: panel.globalConfigChanged("blurIntensity", Math.round(value))
+                onMoved: panel.globalConfigChanged("materialStrength", Math.round(value))
               }
 
               Text {
                 textFormat: Text.PlainText
-                text: panel.globalValue("blurIntensity", 50) + "%"
+                text: panel.globalValue("materialStrength", 55) + "%"
                 width: 50
                 color: Qt.rgba(panel.textColor.r, panel.textColor.g, panel.textColor.b, 0.65)
                 font.family: Style.font.family
@@ -542,6 +587,16 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
               }
             }
+          }
+
+          // Sustained-reading highlight, all cards (each card can opt out)
+          Toggle {
+            objectName: "readingAlertsToggle"
+            width: parent.width
+            label: "Warn on sustained high readings"
+            description: "A subtle card tint and status dot turn amber, then red, when CPU, memory, temperature or disk use stays high, or the battery stays low, for 5 seconds. Brief spikes stay quiet."
+            checked: panel.globalBool("readingAlerts", true)
+            onClicked: panel.globalConfigChanged("readingAlerts", !panel.globalBool("readingAlerts", true))
           }
 
           // Gauge color mode — global default
@@ -967,7 +1022,7 @@ PanelWindow {
               width: parent.width
               visible: panel.config.themeMode === "custom" && panel.colorInputError !== ""
               text: panel.colorInputError
-              color: Color.urgent
+              color: Commons.Color.urgent
               font.family: Style.font.family
               font.pixelSize: 11
               wrapMode: Text.WordWrap
@@ -1311,7 +1366,11 @@ PanelWindow {
                   widgetCfg: widgetSection.wcfg
                   labelWidth: expandedSettings.labelWidth
                   minimumHeight: widgetSection.wcfg.enabled !== false && panel.cardMetrics[widgetSection.wid]
-                    ? panel.cardMetrics[widgetSection.wid].minimumHeight : 80
+                    ? panel.cardMetrics[widgetSection.wid].minimumHeight : 56
+                  minimumWidth: widgetSection.wcfg.enabled !== false && panel.cardMetrics[widgetSection.wid]
+                    && panel.cardMetrics[widgetSection.wid].minimumWidth ? panel.cardMetrics[widgetSection.wid].minimumWidth : 120
+                  maximumWidth: panel.screen ? Math.max(120, panel.screen.width - 48) : 3840
+                  maximumHeight: panel.screen ? Math.max(56, panel.screen.height - 48) : 2160
                   actualHeight: panel.cardMetrics[widgetSection.wid] ? panel.cardMetrics[widgetSection.wid].height : 0
                   enabled: !panel.layoutBusy
                   textColor: panel.textColor
@@ -1367,6 +1426,32 @@ PanelWindow {
                   label: "Click-through (ignore all mouse input)"
                   checked: widgetSection.wcfg.clickThrough === true
                   onToggled: panel.widgetConfigChanged(widgetSection.wid, "clickThrough", value)
+                }
+
+                // Sustained-reading highlight for this card
+                CompactToggle {
+                  objectName: widgetSection.wid + "ReadingAlertToggle"
+                  width: expandedSettings.rowWidth
+                  visible: Alert.supports(widgetSection.wid)
+                  enabled: panel.globalBool("readingAlerts", true)
+                  opacity: enabled ? 1 : 0.5
+                  label: widgetSection.wid === "battery" ? "Warn when the battery stays low"
+                    : widgetSection.wid === "diskUsage" ? "Warn when a disk stays nearly full"
+                    : "Warn on sustained high readings"
+                  checked: widgetSection.wcfg.readingAlert !== false
+                  onToggled: panel.widgetConfigChanged(widgetSection.wid, "readingAlert", value)
+                }
+
+                // Which workspaces this card shows on (empty = all)
+                WorkspaceControls {
+                  width: expandedSettings.rowWidth
+                  widgetId: widgetSection.wid
+                  workspaces: widgetSection.wcfg.workspaces
+                  activeWorkspace: panel.activeWorkspace
+                  labelWidth: expandedSettings.labelWidth
+                  textColor: panel.textColor
+                  accentColor: panel.accentColor
+                  onWorkspacesCommitted: function(list) { panel.widgetConfigChanged(widgetSection.wid, "workspaces", list) }
                 }
 
                 // Per-widget gauge size (for widgets that use gauges)
@@ -1600,6 +1685,11 @@ PanelWindow {
                     label: "Show GPU gauge"
                     checked: widgetSection.wcfg.showGpu !== false
                     onToggled: panel.widgetConfigChanged(widgetSection.wid, "showGpu", value)
+                  }
+                  CompactToggle {
+                    label: "Show CPU and RAM trend"
+                    checked: widgetSection.wcfg.showHistory !== false
+                    onToggled: panel.widgetConfigChanged(widgetSection.wid, "showHistory", value)
                   }
 
                   Row {
@@ -1963,6 +2053,11 @@ PanelWindow {
                     onToggled: {
                       panel.widgetConfigChanged(widgetSection.wid, "showFan", value)
                     }
+                  }
+                  CompactToggle {
+                    label: "Show temperature trend"
+                    checked: widgetSection.wcfg.showHistory !== false
+                    onToggled: panel.widgetConfigChanged(widgetSection.wid, "showHistory", value)
                   }
                 }
               }
