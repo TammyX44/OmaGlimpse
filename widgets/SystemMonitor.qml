@@ -244,6 +244,7 @@ BorderSurface {
   // Read /proc/stat via FileView — no process spawn
   FileView {
     id: cpuStatFile
+    objectName: "cpuStatFile"
     path: root.samplingActive && root.showCpu ? "/proc/stat" : ""
     watchChanges: false
     printErrors: false
@@ -253,6 +254,7 @@ BorderSurface {
       root.prevCpuStat = null
       root.cpuUser = root.cpuSystem = 0
       root.recordHistory("cpu", Date.now(), null)
+      cpuAlert.feed(NaN)
     }
   }
 

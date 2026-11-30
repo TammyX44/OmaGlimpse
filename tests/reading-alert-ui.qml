@@ -216,6 +216,25 @@ ShellRoot {
       holdCpu(10, 600)
       compare(card("systemMonitor").alertLevel, 0)
     }
+    function test_i_a_failed_read_is_a_dash_not_a_level() {
+      holdCpu(97, 900)
+      compare(card("systemMonitor").alertLevel, 2)
+      // /proc/stat cannot be read: the card shows a dash, and a red rim with
+      // nothing behind it settles after the release time.
+      var f = findChild(item("systemMonitor"), "cpuStatFile")
+      verify(f, "cpuStatFile")
+      f.loadFailed(0)
+      wait(100)
+      compare(card("systemMonitor").alertLevel, 2, "one failed read is a short gap")
+      f.loadFailed(0)
+      wait(600)
+      compare(card("systemMonitor").alertLevel, 0)
+      // and a dash never starts a level by itself
+      f.loadFailed(0)
+      wait(900)
+      compare(card("systemMonitor").alertLevel, 0)
+      holdCpu(10, 300)
+    }
     function test_h_rim_follows_any_card_size_and_edit_mode() {
       var c = card("systemMonitor")
       for (var size of [[120, 56], [300, 200], [900, 600]]) {
