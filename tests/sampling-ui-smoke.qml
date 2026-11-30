@@ -101,6 +101,14 @@ ShellRoot {
         systemCard.samplingEnabled = true
         tryVerify(function() { return systemCard.prevCpuStat !== null }, 1000)
         systemCard.samplingEnabled = false
+        // A card shown again (workspace rule) gets its CPU reading back soon,
+        // not one slow interval later.
+        systemCard.config = { widgets: { systemMonitor: { showGpu: false, refreshInterval: 5000 } } }
+        systemCard.samplingEnabled = true
+        compare(systemCard.cpuReady, false)
+        tryVerify(function() { return systemCard.cpuReady }, 1500, "CPU reading within ~300 ms of a resume")
+        systemCard.samplingEnabled = false
+        systemCard.config = { widgets: { systemMonitor: { showGpu: false, refreshInterval: 500 } } }
       }
       function test_disk_resume_samples_immediately() {
         compare(diskCard.hasLoaded, false)

@@ -267,7 +267,20 @@ BorderSurface {
     root.prevCpuStat = null
     root.cpuReady = false
     root.cpuUser = root.cpuSystem = 0
-    if (root.samplingActive) Qt.callLater(root.refresh)
+    if (root.samplingActive) {
+      Qt.callLater(root.refresh)
+      firstCpuTimer.restart()
+    } else firstCpuTimer.stop()
+  }
+  // CPU use needs two /proc/stat readings. After a resume (a workspace rule
+  // shows the card again) take the second one soon, so the ring is not left
+  // on a dash for a whole interval.
+  Timer {
+    id: firstCpuTimer
+    objectName: "systemFirstCpuTimer"
+    interval: 300
+    repeat: false
+    onTriggered: if (root.samplingActive && root.showCpu && !root.cpuReady) cpuStatFile.reload()
   }
 
   Component.onCompleted: root.refresh()
