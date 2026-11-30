@@ -76,6 +76,29 @@ ShellRoot {
         controls.showAll()
         compare(root.saved.length, count, "no write when already All")
       }
+      function test_h_long_valid_text_is_saved_whole() {
+        var all = []
+        for (var n = 1; n <= 99; n++) all.push(n)
+        type(all.join(", "))
+        compare(controls.typedError, "")
+        field().editingFinished()
+        compare(JSON.stringify(root.current), JSON.stringify(all))
+        compare(field().text, "1-99")
+      }
+      function test_i_text_cut_by_the_limit_is_refused() {
+        type("1, 3-5"); field().editingFinished()
+        var count = root.saved.length
+        var long = ""
+        while (long.length < 600) long += "1, 2, "
+        type(long)
+        verify(field().text.length <= controls.inputLimit)
+        verify(controls.typedError.indexOf("Too long") !== -1)
+        field().editingFinished()
+        compare(root.saved.length, count)
+        compare(JSON.stringify(root.current), "[1,3,4,5]")
+        type("1, 3-5")
+        compare(controls.typedError, "")
+      }
       function test_g_external_change_updates_the_field() {
         root.current = [7, 8, 9]
         compare(field().text, "7-9")

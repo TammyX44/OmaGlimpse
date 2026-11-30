@@ -22,6 +22,10 @@ Column {
   readonly property var current: Rules.normalize(root.workspaces)
   readonly property string currentText: Rules.format(root.current)
   property string typedError: ""
+  // Room for every workspace written out one by one ("1, 2, ... 99" is 385
+  // characters). Text that reaches the limit was cut by the field, so it is
+  // refused rather than saved as a shorter rule than the one typed.
+  readonly property int inputLimit: 512
   readonly property string hint: {
     var here = root.activeWorkspace > 0 ? "You are on workspace " + root.activeWorkspace + "." : "Active workspace unknown."
     if (root.current.length === 0) return "Shows on every workspace. " + here
@@ -30,13 +34,18 @@ Column {
 
   function check(text) {
     var result = Rules.inspect(text)
-    root.typedError = result.rejected.length > 0
-      ? "Not understood: " + result.rejected.join(", ") + ". Use workspace numbers 1-99, like 1, 3-5." : ""
+    if (String(text).length >= root.inputLimit) {
+      result.tooLong = true
+      root.typedError = "Too long. Use ranges, like 1-9, 12."
+    } else {
+      root.typedError = result.rejected.length > 0
+        ? "Not understood: " + result.rejected.join(", ") + ". Use workspace numbers 1-99, like 1, 3-5." : ""
+    }
     return result
   }
   function commit() {
     var result = root.check(field.text)
-    if (result.rejected.length > 0) return
+    if (result.rejected.length > 0 || result.tooLong) return
     if (Rules.format(result.workspaces) !== root.currentText) root.workspacesCommitted(result.workspaces)
     field.text = Rules.format(result.workspaces)
   }
@@ -54,7 +63,7 @@ Column {
 
     Text {
       textFormat: Text.PlainText
-      text: "Show on workspaces"
+      text: "Workspaces"
       color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.72)
       font.family: Style.font.family
       font.pixelSize: Tokens.type.body
@@ -67,7 +76,7 @@ Column {
       objectName: root.widgetId + "WorkspacesField"
       width: Math.max(0, parent.width - root.labelWidth - 42 - 16)
       height: 28
-      maximumLength: 64
+      maximumLength: root.inputLimit
       text: root.currentText
       placeholderText: "All"
       Accessible.name: "Show " + root.widgetId + " on workspaces"

@@ -17,5 +17,5 @@ XDG_RUNTIME_DIR="$stage/runtime" QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=
 # The offscreen theme singleton has no colours here; that noise is not ours.
 rg -v "Unable to assign|of undefined" "$stage/result.log" > "$stage/filtered.log" || true
 tail -n 70 "$stage/filtered.log"
-if [ "$status" != 0 ] || ! rg -q 'WORKSPACE_CONTROLS_TOTAL 7 passed, 0 failed' "$stage/result.log" \
+if [ "$status" != 0 ] || ! rg -q 'WORKSPACE_CONTROLS_TOTAL 9 passed, 0 failed' "$stage/result.log" \
     || rg -q 'FAIL!|ReferenceError|TypeError|Failed to load configuration|Binding loop' "$stage/filtered.log"; then exit 1; fi
