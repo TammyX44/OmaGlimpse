@@ -33,10 +33,10 @@ BorderSurface {
   // Sustained-reading highlight (lib/ReadingAlert.js): the fullest filesystem.
   readonly property bool alertEnabled: Alert.enabledFor(root.config, root.widgetId)
   readonly property int alertLevel: diskAlert.level
-  readonly property real fullestPercent: {
+  function fullestPercent(list) {
     var max = NaN
-    for (var i = 0; i < root.disks.length; i++) {
-      var p = Number(root.disks[i].percent)
+    for (var i = 0; list && i < list.length; i++) {
+      var p = Number(list[i].percent)
       if (isFinite(p) && !(p <= max)) max = p
     }
     return max
@@ -46,7 +46,6 @@ BorderSurface {
     objectName: "diskAlert"
     kind: "disk"
     active: root.alertEnabled && root.samplingActive
-    value: root.fullestPercent
   }
 
   readonly property var widgetCfg: Config.widgetConfig(root.config, root.widgetId) || {}
@@ -163,6 +162,7 @@ BorderSurface {
 
   function updateDisks(raw) {
     disks = Model.parseDiskUsage(raw, root.mountFilter)
+    diskAlert.feed(root.fullestPercent(disks))
   }
 
   Process {

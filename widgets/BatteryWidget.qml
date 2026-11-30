@@ -41,6 +41,7 @@ BorderSurface {
     objectName: "batteryAlert"
     kind: "battery"
     active: root.alertEnabled && root.samplingActive
+    follow: true // UPower is live: its value is always current
     value: root.batteryPresent && root.batteryState === "discharging" ? root.batteryFraction * 100 : NaN
   }
 

@@ -38,11 +38,34 @@ ShellRoot {
     function rim(id) { return findChild(card(id), "alertRim") }
     function alert(id, name) { return findChild(item(id), name) }
     function same(a, b) { return Math.abs(a.r - b.r) < 0.01 && Math.abs(a.g - b.g) < 0.01 && Math.abs(a.b - b.b) < 0.01 }
-    // Holds the CPU reading at `v` for `ms`, re-writing it like a sampler would.
+    // Simulated /proc/stat: every reading adds `v` busy and 100 - v idle
+    // ticks, so the card computes exactly v percent.
+    property real busy: 1000
+    property real idle: 9000
+    function cpuReading(v) {
+      busy += v; idle += 100 - v
+      item("systemMonitor").updateCpuStat("cpu " + busy + " 0 0 " + idle + " 0 0 0 0")
+    }
+    // Holds the CPU reading at `v` for `ms`, one reading per 100 ms.
     function holdCpu(v, ms) {
-      var sm = item("systemMonitor")
       var end = Date.now() + ms
-      while (Date.now() < end) { sm.cpuReady = true; sm.cpuValue = v + (Math.random() - 0.5) * 0.2; wait(100) }
+      while (Date.now() < end) { cpuReading(v); wait(100) }
+    }
+    function ramReading(percent) {
+      item("systemMonitor").updateMemInfo("MemTotal: 100000 kB\nMemFree: 1000 kB\nMemAvailable: "
+        + Math.round(100000 * (1 - percent / 100)) + " kB\n")
+    }
+    function holdRam(v, ms) {
+      var end = Date.now() + ms
+      while (Date.now() < end) { ramReading(v); wait(100) }
+    }
+    function holdTemp(celsius, ms) {
+      var end = Date.now() + ms
+      while (Date.now() < end) { item("temperature").updateCpuTemp(String(celsius * 1000)); wait(100) }
+    }
+    function dfReading(rows) {
+      item("diskUsage").updateDisks("Mounted on Size Used Avail Use% Filesystem\n"
+        + rows.map(function(r) { return r[0] + " 100G " + r[1] + "G " + (100 - r[1]) + "G " + r[1] + "% /dev/" + r[2] }).join("\n"))
     }
 
     // The overlay window is not mapped here, so sampling is globally off;
@@ -63,8 +86,9 @@ ShellRoot {
       alert("diskUsage", "diskAlert").timing = fast
       alert("battery", "batteryAlert").timing = fast
       wait(700)
-      var sm = item("systemMonitor")
-      sm.memReady = true; sm.memValue = 40
+      ramReading(40)
+      // The real CPU sensor is read once on start; settle on a calm value.
+      holdTemp(45, 600)
       holdCpu(10, 600)
     }
 
@@ -102,48 +126,40 @@ ShellRoot {
       tryVerify(function() { return !rim("systemMonitor").visible }, 2000)
     }
     function test_d_sustained_ram_is_amber_and_hysteresis_holds_it() {
-      var sm = item("systemMonitor")
-      sm.memValue = 93
-      wait(600)
+      holdRam(93, 600)
       compare(card("systemMonitor").alertLevel, 1)
       verify(same(rim("systemMonitor").tone, Commons.Color.warning), "amber is the theme's warning colour")
-      sm.memValue = 89 // inside the 2-point margin under 90
-      wait(500)
+      holdRam(89, 500) // inside the 2-point margin under 90
       compare(card("systemMonitor").alertLevel, 1)
-      sm.memValue = 60
-      wait(500)
+      holdRam(60, 500)
       compare(card("systemMonitor").alertLevel, 0)
     }
     function test_e_temperature_disk_and_switches() {
-      var t = item("temperature")
       var d = item("diskUsage")
       // Re-enabling sampling runs a real df once; let it land first.
       tryVerify(function() { return !findChild(d, "diskSamplingProcess").running }, 3000)
       wait(100)
-      t.hottestTemp = 88; t.tempSampleReady = true
-      d.disks = [{ mount: "/", percent: 40, used: "4G", size: "10G", avail: "6G" },
-                 { mount: "/home", percent: 92, used: "92G", size: "100G", avail: "8G" }]
-      wait(600)
+      holdTemp(88, 600)
       compare(card("temperature").alertLevel, 2, "88 °C is past the card's Critical")
-      compare(card("diskUsage").alertLevel, 1, "the fullest disk counts")
-      d.disks = [{ mount: "/", percent: 40, used: "4G", size: "10G", avail: "6G" }]
+      dfReading([["/", 40, "a"], ["/home", 92, "b"]])
       wait(500)
+      dfReading([["/", 40, "a"], ["/home", 92, "b"]])
+      compare(card("diskUsage").alertLevel, 1, "the fullest disk counts")
+      dfReading([["/", 40, "a"]])
+      wait(400)
+      dfReading([["/", 40, "a"]])
       compare(card("diskUsage").alertLevel, 0)
       desktop.updateWidgetConfig("temperature", "readingAlert", false)
       wait(50)
       compare(card("temperature").alertLevel, 0, "per-card switch")
       desktop.updateWidgetConfig("temperature", "readingAlert", true)
-      sampleOn()
-      t.hottestTemp = 88; t.tempSampleReady = true
-      wait(600)
+      holdTemp(88, 600)
       compare(card("temperature").alertLevel, 2)
       desktop.updateGlobalConfig("readingAlerts", false)
       wait(50)
       compare(card("temperature").alertLevel, 0, "global switch")
       desktop.updateGlobalConfig("readingAlerts", true)
-      sampleOn()
-      t.hottestTemp = 50
-      wait(400)
+      holdTemp(50, 400)
       compare(card("temperature").alertLevel, 0)
     }
     function test_f_battery_warns_only_when_discharging() {
@@ -160,9 +176,16 @@ ShellRoot {
       wait(500)
       compare(card("systemMonitor").visible, false)
       compare(card("systemMonitor").alertLevel, 0)
-      desktop.workspaceOverride = 1
+      // The temperature card read 99 °C before it was hidden: that stale
+      // reading must not count once it is shown again.
+      holdTemp(99, 300)
+      desktop.workspaceOverride = 2
       wait(400)
-      item("systemMonitor").samplingEnabled = true
+      desktop.workspaceOverride = 1
+      wait(700)
+      compare(card("temperature").alertLevel, 0, "a reading from before the pause does not count")
+      holdTemp(50, 300)
+      compare(card("temperature").alertLevel, 0)
       holdCpu(97, 150)
       compare(card("systemMonitor").alertLevel, 0, "needs the hold time again")
       holdCpu(97, 700)

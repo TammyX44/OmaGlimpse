@@ -42,7 +42,22 @@ BorderSurface {
     objectName: "tempAlert"
     kind: "temperature"
     active: root.alertEnabled && root.samplingActive
-    value: root.tempSampleReady ? root.hottestTemp : NaN
+  }
+  // Sensors read since sampling (re)started; only these feed the alert, so a
+  // temperature from before the card was hidden never counts.
+  property var alertFresh: ({})
+  function feedAlert() {
+    if (!root.samplingActive) return
+    var sensors = Array.isArray(root.sensorList) ? root.sensorList : []
+    var max = NaN
+    for (var i = 0; i < root.temps.length; i++) {
+      var r = root.temps[i]
+      var on = (r.name === "CPU" && sensors.indexOf("cpu") !== -1 && root.cpuAvailable)
+        || (r.name === "GPU" && sensors.indexOf("gpu") !== -1 && root.gpuAvailable)
+      var t = Number(r.temp)
+      if (on && root.alertFresh[r.name] && isFinite(t) && !(t <= max)) max = t
+    }
+    tempAlert.feed(max)
   }
   readonly property var gpuDevices: root.gpuMonitor ? root.gpuMonitor.devices : []
   readonly property string selectedGpuId: (Config.widgetConfig(root.config, "systemMonitor") || {}).gpuDevice || ""
@@ -248,11 +263,13 @@ BorderSurface {
       root.cpuTempPath = ""
       root.recomputeAggregates()
       root.recordHistory(timestamp)
+      root.feedAlert()
       return
     }
     root.cpuAvailable = true
     setNamedTemp("CPU", n / 1000)
     root.recordHistory(timestamp)
+    root.feedAlert()
   }
 
   function updateGpuTemp() {
@@ -262,6 +279,7 @@ BorderSurface {
     if (root.gpuAvailable) root.setGpuTemp(device.temp)
     else root.recomputeAggregates()
     root.recordHistory()
+    root.feedAlert()
   }
   onGpuDevicesChanged: root.updateGpuTemp()
   onSelectedGpuIdChanged: { root.historyBreak = true; root.updateGpuTemp() }
@@ -275,6 +293,11 @@ BorderSurface {
       else next.push(root.temps[i])
     }
     if (!found) next.push({ name: name, temp: tempC })
+    if (root.samplingActive) {
+      var fresh = Object.assign({}, root.alertFresh)
+      fresh[name] = true
+      root.alertFresh = fresh
+    }
     root.temps = next
     root.recomputeAggregates()
   }
@@ -348,6 +371,7 @@ BorderSurface {
   onSamplingActiveChanged: {
     // A pause adds no points; the first reading after it starts a new line.
     root.historyBreak = true
+    root.alertFresh = ({})
     if (root.samplingActive) {
       root.cpuChecked = false
       root.fanChecked = false

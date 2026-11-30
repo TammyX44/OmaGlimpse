@@ -1,6 +1,6 @@
 {"global":{"readingAlerts":true},"widgets":{
   "systemMonitor":{"enabled":true,"x":40,"y":80,"refreshInterval":30000,"showGpu":false,"showHistory":true,"workspaces":[1]},
-  "temperature":{"enabled":true,"x":500,"y":80,"refreshInterval":30000,"sensors":[],"showFan":false},
+  "temperature":{"enabled":true,"x":500,"y":80,"refreshInterval":30000,"sensors":["cpu"],"showFan":false,"workspaces":[1]},
   "diskUsage":{"enabled":true,"x":40,"y":420},
   "battery":{"enabled":true,"x":500,"y":420},
   "media":{"enabled":false},"topProcesses":{"enabled":false},"networkSpeed":{"enabled":false}}}

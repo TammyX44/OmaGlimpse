@@ -42,14 +42,12 @@ BorderSurface {
     objectName: "cpuAlert"
     kind: "cpu"
     active: root.alertEnabled && root.samplingActive && root.showCpu
-    value: root.cpuReady ? root.cpuValue : NaN
   }
   SustainedAlert {
     id: ramAlert
     objectName: "ramAlert"
     kind: "ram"
     active: root.alertEnabled && root.samplingActive && root.showRam
-    value: root.memReady ? root.memValue : NaN
   }
   signal gpuSelected(string deviceId)
 
@@ -198,6 +196,7 @@ BorderSurface {
     root.memReady = info.valid
     if (info.valid) root.memValue = info.percent
     root.recordHistory("ram", now, info.valid ? info.percent : null)
+    ramAlert.feed(info.valid ? info.percent : NaN)
     ramUsedGb = info.usedGb
     ramFreeGb = info.freeGb
   }
@@ -212,6 +211,7 @@ BorderSurface {
       if (root.cpuReady) {
         root.cpuValue = percent
         root.recordHistory("cpu", now, percent)
+        cpuAlert.feed(percent)
       }
       var bd = Model.cpuBreakdown(prevCpuStat, next)
       cpuUser = bd.user
@@ -222,6 +222,7 @@ BorderSurface {
       root.prevCpuStat = null
       root.cpuUser = root.cpuSystem = 0
       root.recordHistory("cpu", now, null)
+      cpuAlert.feed(NaN)
     }
   }
 
