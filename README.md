@@ -130,117 +130,25 @@ Save a named arrangement such as Work or Gaming and load it later. Replacing or 
 
 Each card's expanded settings have independent **Card Width** and **Card Height** sliders, each with an **Auto** reset. Height defaults to Auto, so existing layouts are unchanged.
 
-In edit mode you can also drag a card's edges and corners to resize it, to any size you like. The smallest a card can be is 120 px wide and 56 px tall (some cards need a little more height to stay readable), and the largest is the usable screen area, so it works on any monitor size or aspect ratio. Dragging is never blocked: a card can grow over its neighbours, and the card you resized is brought to the front. A badge shows the size as you drag. Sizes snap to a 10 px step and to nearby cards' widths and heights as a soft assist; hold **Alt** to turn snapping off for exact sizes. Double-click an edge or corner to return that side to Auto. Each resize is one undo step. Saved sizes are kept as they are (a value outside 120 px to 8192 px is treated as corrupt and brought back into range).
+In edit mode you can also drag a card's edges and corners to resize it, to any size you like: from 120 x 56 px to the usable screen area, on any monitor size or aspect ratio. Dragging is never blocked: a card can grow over its neighbours, and the card you resized is brought to the front. A badge shows the size as you drag. Sizes snap to a 10 px step and to nearby cards' widths and heights as a soft assist; hold **Alt** to turn snapping off for exact sizes. Snapping is sticky (a step only changes 3 px past its midpoint), so a hand resting on a boundary never makes the card flicker. Double-click an edge or corner to return that side to Auto. Each resize is one undo step, and what you see while dragging is exactly what is saved. Grab areas never cover more than a third of a side, so even the smallest card can still be moved.
 
-Every card reflows to the size you give it, so none of them clips or overlaps at any size:
+### How cards respond to size
 
-- **Small and narrow:** gauges stack in a column (System Monitor, Network Speed) and use the card's height, Temperature puts its sensor list under the reading, the process and disk lists drop their secondary column, and Battery shortens its profile buttons. Labels shrink to a compact form or elide with "…" instead of overflowing.
-- **Short and wide:** gauges spread out across the width, media controls move beside the artwork, battery details sit beside the gauge, and network rates switch to a numeric view while the optional history graph stays visible. Process and disk lists scroll beneath fixed headings.
-- **Large:** gauges and graphs grow with the card up to twice the Gauge Diameter setting (400 px at most). Once both Card Width and Card Height are set and larger than 480 x 300 px, the whole card is laid out at that size and magnified, so a big card shows proportionally larger text, rings and controls rather than a small layout lost in the middle. Auto sizes, and cards with only one size set, are unchanged.
+A card is exactly the size you give it, and it fills that size: there is no fixed minimum height per card, no clipped or overlapping text, and no half-shown rows. Two mechanisms work together:
 
-Height changes are part of Undo, named layouts and monitor layouts. Older saved layouts restore Auto height.
+- **Layout tiers.** Inside its box each card picks, from the box alone, the arrangement that shows the most at a readable size, so the look you preview while dragging is the look you get after a restart:
+  - **System Monitor, Network Speed:** rings in the rows and columns that give the largest ring, with labels under them (compact labels on short cards), labels beside them on wide strips, or plain `CPU 34%` lines when no ring would be readable. Labels grow with large rings, trend graphs take spare room without costing ring size, and a ring never shrinks while you make the card bigger.
+  - **Battery:** ring over label, status and profile buttons; ring beside them; or one line on short strips. Profile buttons stay unless dropping them buys a much bigger ring.
+  - **Temperature:** reading, status and sensors scale together, side by side, stacked, or in one line on strips; the trend takes the height left over.
+  - **Top Processes, Disk Usage:** the heading, column labels and note appear by priority, the list shows whole rows only (scrolling settles on a row), and spare height spaces the rows out. A tall Top Processes card shows more processes than the configured count (up to 15).
+  - **Media:** a one-row strip under 100 px (play/pause stays even on the narrowest strip), the classic row, or the artwork on top in tall cards.
+- **Content scale.** Once a card is larger than its Auto size in both directions, its layout is drawn larger, continuously, so a big card shows big, crisp text, rings and graphs instead of a small layout in the middle. Corner radius and border keep the theme's size, and graphs and artwork are rendered at the larger size so nothing looks blurry.
 
-</details>
-
-<details>
-<summary><strong>Sampling and power behavior</strong></summary>
-
-&nbsp;
-
-All card collectors pause while the session is locked, the selected display is powered off, or the overlay is hidden. In power-saver mode, sampling intervals become three times longer, with an immediate refresh on resume. UPower and MPRIS keep their normal event-driven updates. Lock and display state are checked by bounded IPC calls every two seconds, and a failed check keeps the last known state. This reduces polling. It is not a claim of zero CPU use.
-
-- **Top Processes** measures changes in process CPU ticks between snapshots. 100% is one fully busy logical CPU, so multithreaded processes can exceed 100%. A first sample or a reused PID shows a dash until there is a valid baseline. Memory is available immediately.
-- **Power profiles** update promptly from service notifications. Hardware confirmation still follows a requested change, and a ten-second firmware check (thirty seconds in saver mode) catches hotkeys that bypass the service. Pending and failed requests are shown.
-- **Network Speed** uses **Automatic** scaling, which rises promptly and falls gradually, or a fixed **MB/s** reference. Pauses, interface changes and counter resets rebaseline the rate instead of producing a false spike.
-
-</details>
-
-<details>
-<summary><strong>Multiple GPUs</strong></summary>
-
-&nbsp;
-
-Scroll over the GPU gauge, drag horizontally, or use the arrows that appear on hover. With the gauge focused, the arrow keys work too. The gauge and labels slide together so the card size stays fixed, and fast scrolling keeps one pending step instead of restarting the transition. Scrolling and dragging are disabled in edit mode and when the card is click-through.
-
-Default titles are **Integrated GPU** and **Discrete GPU** when the model is recognizable, with the hardware name underneath. Uncertain devices get a vendor title such as **Intel GPU** or **AMD GPU**. Under **System Monitor** settings you can choose the selected GPU and give each device a custom name. Clearing a name restores the default. Selection and names are saved by PCI identity, not by a changing DRM card number, and if the selected GPU disappears the first available device is shown until it returns.
-
-The Temperature card uses the selected GPU's temperature. Both cards share one GPU collector at the shortest refresh interval their enabled readings need. Hardware discovery runs every 30 seconds. AMD sensors use direct file reads, NVIDIA queries are bounded and back off after failure, and Intel's optional tool streams samples. A sleeping GPU shows "Sleeping", and missing usage shows "Unavailable" with a dash instead of a false 0%.
-
-Intel usage needs both `intel_gpu_top` and permission to read hardware performance counters. If the tool reports "Permission denied", installing it is not enough. See the [Linux performance-counter access documentation](https://www.kernel.org/doc/html/latest/admin-guide/perf-security.html) for `CAP_PERFMON` setup. OmaGlimpse runs the collector as your normal user and never changes permissions.
-
-On first launch with older saved settings, the plugin clears space below the taller GPU card. Only manually positioned cards that are affected move down (horizontal positions stay), already-clear layouts stay put, and if there is not enough room the cards stay in place and the overlap warning remains available. This runs once.
-
-</details>
-
-<details>
-<summary><strong>Media card details</strong></summary>
-
-&nbsp;
-
-The media card works with apps that expose MPRIS, including supported browsers and audio and video players. It reserves its playback height while idle, so starting a player never expands it over neighboring cards. If an older saved layout already overlaps, reposition the cards or apply a position preset once.
-
-The timeline keeps its place even when a player omits timing data: unavailable times show `--:--`, and seeking is disabled until both duration and position are valid. Playback controls stay available for playing or paused sources without track metadata, subject to the player's capabilities and the **Show playback controls** setting. Switching players or tracks cancels an unfinished seek.
-
-The repeat button cycles **Off, Playlist, Track** for the displayed player and is disabled when the player does not support repeat control. Progress reads fresh position and duration every two seconds while visible, with rate-aware interpolation in between. This catches same-track repeats and late duration changes even when a player sends no change signals. Reads use Python 3 and systemd's `busctl`. A percentage seek bar needs a real duration. Some BloomeeTunes Linux builds publish a stale position and omit `mpris:length`, so their MPRIS integration must be fixed before external widgets can seek reliably.
-
-Remote HTTPS artwork is bounded and sanitized before Qt reads it. Only validated static PNG data is published, with compressed text, color profiles, EXIF and animation chunks stripped. Other remote image formats show the placeholder, and local artwork files still work. This addresses the PNG metadata expansion finding in [marketplace issue #11152](https://github.com/omacom/omarchy-plugin-marketplace/issues/11152). Publishing still requires validation of the final exact commit.
-
-</details>
-
-<details>
-<summary><strong>Settings clipboard handling</strong></summary>
-
-&nbsp;
-
-The settings window exists only while open. Its native text renderers stay read-only even during keyboard editing, which stops Qt's automatic clipboard-availability handler from reading foreign clipboard offers. Explicit **Ctrl+V** or **Shift+Insert** runs an asynchronous helper with a 16 KiB input cap and one shared two-second deadline for MIME discovery and content. Oversized, slow, non-text and invalid UTF-8 offers are rejected, and closing or leaving the field cancels the request. No clipboard watcher runs in the background.
-
-Fields keep cursor navigation, mouse selection, select-all, copy and cut, and bounded undo and redo. Direct key text and UTF-8 paste work. Native IME and preedit composition are not available through the read-only renderer. Paste errors are exposed through the field's accessibility description.
-
-</details>
-
-## Shell commands (IPC)
-
-OmaGlimpse registers an IPC target named `io.github.tammyx44.omaglimpse`, so you can drive it from keybindings or scripts:
-
-```bash
-qs ipc --path /usr/share/omarchy/shell call io.github.tammyx44.omaglimpse openSettings
-```
-
-| Function | What it does |
-| --- | --- |
-| `openSettings` | Open the settings panel. |
-| `openWidgetSettings <widgetId>` | Open settings focused on one card: `systemMonitor`, `battery`, `media`, `topProcesses`, `networkSpeed`, `diskUsage` or `temperature`. |
-| `closeSettings` | Close the settings panel. |
-| `toggleEdit` | Toggle layout edit mode. |
-| `preset <name>` | Apply a position preset: `left`, `right`, `top`, `bottom`, `center` or `spread`. |
-| `undo` | Undo the last layout change. |
-| `rescan` | Reload the config file. |
-| `status` | Print card positions, config and save state, GPU discovery and media state as JSON. |
-
-If Omarchy is installed somewhere other than `/usr/share/omarchy/shell`, change the `--path` value to match.
-
-## Project structure
-
-```text
-manifest.json         Omarchy plugin manifest (id, version, entry points)
-Widgets.qml           Desktop overlay: layout, settings, config persistence, IPC
-SettingsButton.qml    Bar button that opens settings
-widgets/              The seven cards plus GPU and artwork parts
-components/           Shared UI: gauges, toggles, dropdowns, context menu,
-                      safe text field, sampling policy
-settings/             Settings panel, layout editor and size controls
-lib/                  Pure JavaScript: config, models, theme, design tokens,
-                      sizing, layout profiles, sampling, GPU, network history
-scripts/              Helper processes: process and media snapshots, album art
-                      fetching, bounded clipboard paste, GPU discovery
-tests/                Node, Python and QML checks, plus the collector benchmark
-assets/, preview.png  Screenshots, GPU preview and demo video
-docs/                 Project notes, such as the widget audit
-```
+Auto sizes, and cards with only a width set, keep their classic look (rings grow with extra width, as before).
 
 ## Development
 
-CI runs the Node tests, validates `manifest.json` and runs the Python tests. The full local set:
+CI runs the Node tests, validates `manifest.json` and runs the Python tests. `sh tests/run-all.sh` runs everything below plus a strict resize sweep. The full local set:
 
 ```bash
 node --test tests/*.test.cjs
@@ -256,6 +164,8 @@ LIST_CARD_QML_TESTS=1 node --test tests/list-card-resizing.test.cjs
 node --test tests/media-resizing.test.cjs
 GAUGE_QML_TESTS=1 node --test tests/gauge-breakpoints.test.cjs
 RING_QML_TESTS=1 node --test tests/ring-scaling.test.cjs
+HISTORY_QML_TESTS=1 node --test tests/history-graphs.test.cjs
+sh tests/run-resize-sweep.sh --strict   # every card at a grid of sizes; SWEEP_OUT=dir saves PNGs
 ```
 
 The QML checks need an installed Omarchy shell, Quickshell and QtTest. Set `OMARCHY_SHELL_DIR` if the shell is not at `/usr/share/omarchy/shell`. They use temporary settings and simulated Intel, NVIDIA and AMD telemetry, and they leave your desktop settings untouched.
