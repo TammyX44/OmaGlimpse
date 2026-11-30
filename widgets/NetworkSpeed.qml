@@ -162,7 +162,10 @@ BorderSurface {
     }
 
     if (root.activeInterface !== iface || !root.prevDevs || !root.prevDevs[iface]) {
-      root.resetBaseline()
+      // A new interface starts a new graph; the same one after a pause keeps
+      // its minute of history and only breaks the line.
+      if (root.activeInterface !== iface) root.resetBaseline()
+      else if (root.history.length > 0) root.history = History.append(root.history, now, 0, 0, true)
       root.activeInterface = iface
       root.rxSpeed = 0
       root.txSpeed = 0
@@ -197,6 +200,17 @@ BorderSurface {
     }
     root.prevDevs = devs
     root.prevTime = now
+  }
+
+  // Pause or resume (hidden by a workspace rule, lock, display off): forget
+  // the counters, so no rate spans the pause, but keep the graph and scale.
+  function pauseBaseline() {
+    root.prevDevs = null
+    root.prevTime = 0
+    root.rxSpeed = 0
+    root.txSpeed = 0
+    root.sampleReady = false
+    root.sampleState = root.samplingActive ? "Measuring…" : "Paused"
   }
 
   function resetBaseline() {
@@ -251,11 +265,23 @@ BorderSurface {
     root.refresh()
   })
   onSamplingActiveChanged: {
-    root.resetBaseline()
-    if (root.samplingActive) root.refresh()
+    root.pauseBaseline()
+    if (root.samplingActive) {
+      root.refresh()
+      firstRateTimer.restart()
+    } else firstRateTimer.stop()
+  }
+  // A rate needs two readings. After a resume, take the second one soon
+  // instead of a whole interval later, so a card coming back into view is not
+  // left on "Measuring…".
+  Timer {
+    id: firstRateTimer
+    interval: 300
+    repeat: false
+    onTriggered: if (root.samplingActive && !root.sampleReady) root.refresh()
   }
   onSamplingIntervalChanged: {
-    root.resetBaseline()
+    root.pauseBaseline()
     if (root.samplingActive) root.refresh()
   }
   Component.onCompleted: root.refresh()
