@@ -237,10 +237,36 @@ PanelWindow {
 
   // Settings panel state
   property bool settingsVisible: false
+  readonly property bool opened: root.settingsVisible
   property var settingsPanel: null
   property var settingsExpandedWidgets: ({})
   property string pendingSettingsWidgetId: ""
   onSettingsVisibleChanged: root.syncSettingsPanel()
+
+  function open(payloadJson) {
+    var payload = {}
+    if (payloadJson) {
+      try {
+        var parsed = JSON.parse(String(payloadJson))
+        if (parsed && typeof parsed === "object") payload = parsed
+      } catch (_) {}
+    }
+    if (payload.action === "toggleEdit") {
+      root.toggleEditMode()
+      return
+    }
+    if (payload.widgetId) {
+      root.pendingSettingsWidgetId = String(payload.widgetId)
+      root.settingsVisible = true
+      root.syncSettingsPanel()
+      return
+    }
+    root.showSettings()
+  }
+
+  function close() {
+    root.hideSettings()
+  }
 
   // Edit mode: when true, cards show a highlight border.
   // Dragging works regardless of edit mode.
@@ -1207,8 +1233,8 @@ PanelWindow {
   }
 
   // IPC handler — allows opening settings and toggling edit mode
-  // from keybindings or the bar widget.
-  IpcHandler {
+  // from keybindings, omarchy-shell, or qs ipc.
+  ShellIpc {
     target: "io.github.tammyx44.omaglimpse"
 
     function openSettings(): void {

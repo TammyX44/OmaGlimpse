@@ -15,7 +15,7 @@ BarWidget {
 
   Process {
     id: ipcCall
-    command: ["qs", "ipc", "--path", "/usr/share/omarchy/shell", "call", "io.github.tammyx44.omaglimpse", "openSettings"]
+    command: ["omarchy-shell", "io.github.tammyx44.omaglimpse", "openSettings"]
   }
 
   BarIconButton {
@@ -26,6 +26,10 @@ BarWidget {
     tooltipText: "Widget Settings"
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.RightButton) return
+      if (root.bar && root.bar.shell && typeof root.bar.shell.toggle === "function") {
+        root.bar.shell.toggle(root.moduleName, '{"action":"openSettings"}')
+        return
+      }
       ipcCall.running = false
       ipcCall.running = true
     }

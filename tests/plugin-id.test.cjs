@@ -13,8 +13,10 @@ test('manifest and shell entry points share the public plugin ID', () => {
   assert.equal(manifest.name, 'OmaGlimpse')
   assert.equal(manifest.barWidget.displayName, 'OmaGlimpse Settings')
   assert.match(read('SettingsButton.qml'), new RegExp(`moduleName: "${id.replaceAll('.', '\\.')}"`))
-  assert.match(read('SettingsButton.qml'), new RegExp(`"call", "${id.replaceAll('.', '\\.')}", "openSettings"`))
-  assert.match(read('Widgets.qml'), new RegExp(`target: "${id.replaceAll('.', '\\.')}"`))
+  assert.match(read('SettingsButton.qml'), /root\.bar\.shell\.toggle\(root\.moduleName/)
+  assert.match(read('SettingsButton.qml'), new RegExp(`"omarchy-shell", "${id.replaceAll('.', '\\.')}", "openSettings"`))
+  assert.doesNotMatch(read('SettingsButton.qml'), /\/usr\/share\/omarchy\/shell/)
+  assert.match(read('Widgets.qml'), new RegExp(`ShellIpc\\s*\\{[\\s\\S]*?target: "${id.replaceAll('.', '\\.')}"`))
 })
 
 test('Wayland surfaces use the same plugin namespace', () => {
