@@ -291,6 +291,29 @@ ShellRoot {
         compare(desktop.config.widgets.battery.cardWidth, 0)
         compare(desktop.undoStack.length, 2)
       }
+
+      // Presets (Center, Left, ...) lay cards out by the size they are SHOWN at:
+      // a resized card must not be measured by its natural (Auto) size.
+      function test_i_presets_measure_a_resized_card_by_its_shown_size() {
+        desktop.undoStack = []
+        // A card with a saved position (what a preset leaves behind), then resized.
+        desktop.updateWidgetConfig("battery", "x", 120)
+        desktop.updateWidgetConfig("battery", "y", 90)
+        settle()
+        desktop.updateWidgetConfig("battery", "cardWidth", 330)
+        desktop.updateWidgetConfig("battery", "cardHeight", 300)
+        settle()
+        tryVerify(function() { return Math.abs(desktop.cardWidthFor("battery") - 330) < 1.5 }, 2000,
+          "cardWidthFor reports the resized width, got " + desktop.cardWidthFor("battery"))
+        tryVerify(function() { return Math.abs(desktop.cardHeightFor("battery") - 300) < 1.5 }, 2000,
+          "cardHeightFor reports the resized height, got " + desktop.cardHeightFor("battery"))
+        desktop.updateWidgetConfig("battery", "cardWidth", 0)
+        desktop.updateWidgetConfig("battery", "cardHeight", 0)
+        desktop.updateWidgetConfig("battery", "x", -1)
+        desktop.updateWidgetConfig("battery", "y", -1)
+        desktop.undoStack = []
+        settle()
+      }
     }
   }
 }
