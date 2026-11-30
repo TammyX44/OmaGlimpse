@@ -31,10 +31,46 @@ Item {
   readonly property real midAlpha: liquid ? Glass.light.liquidMid : Glass.light.frostedMid
   readonly property real bottomAlpha: (liquid ? Glass.light.liquidBottom : Glass.light.frostedBottom) + (lightTheme ? 0.04 : 0)
   readonly property real outerEdgeAlpha: liquid ? Glass.lightEdge.outerLiquid : Glass.lightEdge.outerFrosted
+  // Set by Widgets.qml when the shared wallpaper plate is a still image.
+  // Software rendering cannot run ShaderEffect, so the restrained liquid
+  // material stays in place there.
+  property Item backdropPlate: null
+  property real originX: 0
+  property real originY: 0
+  property real screenWidth: 0
+  property real screenHeight: 0
+  readonly property bool lensActive: liquid && backdropPlate && backdropPlate.ready
+    && screenWidth > 1 && screenHeight > 1
+    && GraphicsInfo.api !== GraphicsInfo.Software && GraphicsInfo.api !== GraphicsInfo.Null
 
   visible: active
 
+  Loader {
+    anchors.fill: parent
+    active: glass.lensActive
+    visible: active
+    sourceComponent: lensComponent
+  }
+
+  Component {
+    id: lensComponent
+    LiquidGlassSurface {
+      anchors.fill: parent
+      backdropPlate: glass.backdropPlate
+      strength: glass.strength
+      radius: glass.radius
+      baseColor: glass.baseColor
+      ink: glass.inkColor
+      originX: glass.originX
+      originY: glass.originY
+      screenWidth: glass.screenWidth
+      screenHeight: glass.screenHeight
+      lightSurface: glass.lightTheme
+    }
+  }
+
   Rectangle {
+    visible: !glass.lensActive
     anchors.fill: parent
     radius: glass.radius
     color: Qt.rgba(glass.baseColor.r, glass.baseColor.g, glass.baseColor.b, glass.tintOpacity)
@@ -44,6 +80,7 @@ Item {
   // bottom shade. The stops carry their own alpha, so no extra mask or effect
   // is needed and the rounded corners are honoured by the Rectangle itself.
   Rectangle {
+    visible: !glass.lensActive
     anchors.fill: parent
     radius: glass.radius
     gradient: Gradient {
@@ -58,7 +95,7 @@ Item {
   // card from pale wallpaper, while the inset light stroke keeps the glass edge
   // crisp. The hairline is light-theme-only, so dark rendering is unchanged.
   Rectangle {
-    visible: glass.lightTheme
+    visible: glass.lightTheme && !glass.lensActive
     anchors.fill: parent
     radius: glass.radius
     color: "transparent"
@@ -67,6 +104,7 @@ Item {
   }
 
   Rectangle {
+    visible: !glass.lensActive
     anchors.fill: parent
     anchors.margins: glass.lightTheme ? 1 : 0
     radius: Math.max(0, glass.radius - (glass.lightTheme ? 1 : 0))
@@ -76,7 +114,7 @@ Item {
   }
 
   Rectangle {
-    visible: glass.liquid
+    visible: glass.liquid && !glass.lensActive
     anchors.fill: parent
     anchors.margins: glass.lightTheme ? 2 : 1
     radius: Math.max(0, glass.radius - (glass.lightTheme ? 2 : 1))

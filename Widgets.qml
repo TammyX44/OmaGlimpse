@@ -452,6 +452,19 @@ PanelWindow {
     ? root.config.global.materialStrength : Glass.DEFAULT_STRENGTH)
   readonly property bool glassEnabled: root.cardStyle !== Glass.STYLE_FLAT
 
+  // One wallpaper texture for every liquid card. Flat and frosted never load it.
+  Loader {
+    id: wallpaperLoader
+    anchors.fill: parent
+    active: root.cardStyle === Glass.STYLE_LIQUID
+    z: -5
+    sourceComponent: wallpaperPlateComponent
+  }
+  Component {
+    id: wallpaperPlateComponent
+    WallpaperPlate { anchors.fill: parent }
+  }
+
   function blurCardItemFor(widgetId) {
     var card = root.cardItemFor(widgetId)
     if (!card || !root.glassEnabled || !card.visible || !card.workspaceShown) return null
@@ -1507,6 +1520,13 @@ PanelWindow {
         strength: root.materialStrength
         baseColor: root.resolvedCardBg
         inkColor: root.resolvedText
+        backdropPlate: wallpaperLoader.item
+        // Loaders stay at 0,0, and a drag reparents the card onto the window
+        // content item, so card.x/y is the plate coordinate in both cases.
+        originX: card.x
+        originY: card.y
+        screenWidth: root.width
+        screenHeight: root.height
       }
 
       // Sustained-reading highlight (lib/ReadingAlert.js): the rim warms while
