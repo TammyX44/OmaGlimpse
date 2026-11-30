@@ -267,7 +267,10 @@ ShellRoot {
             for (var h of heights) {
               var scale = place(c, w, h)
               fillFixtures()
-              wait(25)
+              wait(20)
+              // Some cards reset their data a moment after a config change.
+              fillFixtures()
+              wait(20)
               var r = inspect(c, w, h, scale)
               total++
               if (r.problems.length) bad++

@@ -9,6 +9,7 @@ import "../lib/WidgetModel.js" as Model
 import "../lib/WidgetConfig.js" as Config
 import "../lib/SamplingModel.js" as Sampling
 import "../lib/WidgetSizing.js" as Sizing
+import "../lib/SizeTier.js" as Tier
 import "../lib/WidgetTheme.js" as Theme
 import "../lib/WidgetTokens.js" as T
 
@@ -33,7 +34,6 @@ BorderSurface {
   readonly property var mountFilter: Array.isArray(root.widgetCfg.mounts)
     ? root.widgetCfg.mounts : []
   readonly property real widgetCardWidth: Number(root.widgetCfg.cardWidth) || 0
-  readonly property real sideMargin: root.width < 220 ? T.padding.compact + 4 : T.padding.card
   readonly property var diskCommand: {
     var args = ["timeout", "--kill-after=1s", "5s", "env", "LC_ALL=C", "df", "-h", "--output=target,size,used,avail,pcent,source"]
     if (root.mountFilter.length > 0) args.push("--")
@@ -44,18 +44,44 @@ BorderSurface {
     return args
   }
 
+  // Set by Widgets.qml: how many times larger than this layout the card is drawn.
+  property real contentScale: 1
   color: root.cardColor
-  borderSpec: Border.surfaceSpec("widget", "border", root.borderColor, 1)
-  radius: root.cardRadius
-  padding: root.compactHeight ? T.padding.compact : T.padding.card
+  borderSpec: Tier.scaledBorder(Border.surfaceSpec("widget", "border", root.borderColor, 1), root.contentScale)
+  radius: root.cardRadius / Math.max(1, root.contentScale)
 
   width: widgetCardWidth > 0 ? widgetCardWidth : 300
-  // Keep Auto's original measurement independent of the clipped list height.
-  readonly property real naturalCardHeight: heading.implicitHeight + listContent.implicitHeight
-    + (listContent.implicitHeight > 0 ? T.header.gap : 0) + 2 * T.padding.card
-  readonly property real minimumCardHeight: Math.max(80, 2 * T.padding.compact + heading.implicitHeight + 4
-    + diskNameMetrics.height + 8 + 6 + diskDetailMetrics.height)
-  readonly property bool compactHeight: root.height < root.naturalCardHeight
+
+  // --- Size response (see lib/SizeTier.js and README "How cards respond to size") ---
+  readonly property real padX: Tier.padX(root.width)
+  readonly property real padY: Tier.padY(root.height)
+  readonly property real innerWidth: Math.max(0, root.width - 2 * root.padX)
+  readonly property real innerHeight: Math.max(0, root.height - 2 * root.padY)
+  readonly property real headerGap: root.innerHeight < 110 ? T.header.gapCompact : T.header.gap
+  readonly property bool showMessage: root.disks.length === 0 || root.errorMessage !== ""
+  readonly property int rowCount: root.showMessage ? 1 : root.disks.length
+  // Full rows (name and size, bar, detail) when two fit and the card is wide
+  // enough for the sizes, else compact rows
+  // (name and percentage over the bar).
+  readonly property real fullRowHeight: Math.ceil(diskNameMetrics.height) + T.spacing.xs + T.list.barHeight
+    + T.spacing.xs + Math.ceil(diskDetailMetrics.height)
+  readonly property real compactRowHeight: Math.ceil(diskNameMetrics.height) + T.spacing.xs + T.list.barHeight
+  readonly property bool compactRows: root.innerWidth < 150 || Tier.listPack({ height: root.innerHeight, title: Math.ceil(heading.implicitHeight),
+    gap: root.headerGap, rowHeight: root.fullRowHeight, rowGap: T.list.rowGap, count: root.rowCount }).fitRows
+    < Math.min(2, root.rowCount)
+  readonly property real rowHeight: root.showMessage ? Math.ceil(diskNameMetrics.height)
+    : root.compactRows ? root.compactRowHeight : root.fullRowHeight
+  readonly property var list: Tier.listPack({ height: root.innerHeight, title: Math.ceil(heading.implicitHeight),
+    gap: root.headerGap, rowHeight: root.rowHeight, rowGap: T.list.rowGap, count: root.rowCount })
+  readonly property bool compactHeight: root.compactRows
+
+  // Auto height: the original full layout for every filesystem.
+  readonly property real naturalCardHeight: heading.implicitHeight + root.autoListHeight
+    + (root.autoListHeight > 0 ? T.header.gap : 0) + 2 * T.padding.card
+  readonly property real autoListHeight: root.showMessage ? Math.ceil(diskNameMetrics.height)
+    : root.disks.length * root.fullRowHeight + Math.max(0, root.disks.length - 1) * T.list.rowGap
+  readonly property real minimumCardHeight: Sizing.minCardHeight
+  readonly property real minimumCardWidth: Sizing.minCardWidth
   height: Sizing.cardHeight(root.widgetCfg.cardHeight, root.naturalCardHeight, root.minimumCardHeight)
 
   FontMetrics { id: diskNameMetrics; font.family: Style.font.family; font.pixelSize: T.type.body; font.weight: T.weight.semibold }
@@ -174,16 +200,14 @@ BorderSurface {
   Item {
     id: content
     objectName: "widgetSizingContent"
-    anchors.left: parent.left
-    anchors.right: parent.right
-    anchors.verticalCenter: parent.verticalCenter
-    anchors.leftMargin: root.sideMargin
-    anchors.rightMargin: root.sideMargin
-    height: Math.min(heading.implicitHeight + listViewport.anchors.topMargin + listContent.implicitHeight,
-      Math.max(0, root.height - 2 * root.padding))
+    x: root.padX
+    y: root.padY + (root.innerHeight - height) / 2
+    width: root.innerWidth
+    height: root.list.blockHeight
 
     Text {
       id: heading
+      visible: root.list.showTitle
       width: parent.width
       elide: Text.ElideRight
       textFormat: Text.PlainText
@@ -195,18 +219,38 @@ BorderSurface {
       font.letterSpacing: T.tracking.wide
     }
 
+    // Loading / error / empty take the first row's place.
+    Text {
+      objectName: "listCardMessage"
+      visible: root.showMessage && root.list.shownRows > 0
+      y: root.list.listY
+      width: parent.width
+      height: Math.max(root.list.viewportHeight, root.errorMessage !== "" ? root.innerHeight - y : 0)
+      verticalAlignment: Text.AlignTop
+      elide: Text.ElideRight
+      wrapMode: Text.Wrap
+      maximumLineCount: Math.max(1, Math.floor(height / 15))
+      textFormat: Text.PlainText
+      text: root.errorMessage !== "" ? root.errorMessage
+        : !root.hasLoaded ? "Loading disk usage..."
+        : root.mountFilter.length > 0 ? "No matching filesystems" : "No filesystems found"
+      color: root.errorMessage !== "" ? Commons.Color.urgent : Theme.resolveMutedColor(root.textColor)
+      font.family: Style.font.family
+      font.pixelSize: T.type.body
+    }
+
+    // Whole rows only: the viewport is a whole number of rows and scrolling
+    // settles on a row, so no row is ever half shown.
     Flickable {
       id: listViewport
       objectName: "listCardViewport"
-      anchors.top: heading.bottom
-      anchors.topMargin: listContent.implicitHeight > 0
-        ? (root.compactHeight ? T.header.gapCompact : T.header.gap) : 0
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.bottom: parent.bottom
+      visible: !root.showMessage
+      y: root.list.listY
+      width: parent.width
+      height: root.list.viewportHeight
       clip: true
       contentWidth: width
-      contentHeight: listContent.implicitHeight
+      contentHeight: listContent.height
       flickableDirection: Flickable.VerticalFlick
       boundsBehavior: Flickable.StopAtBounds
       activeFocusOnTab: true
@@ -214,32 +258,44 @@ BorderSurface {
       Accessible.name: "Disk usage"
       Accessible.description: "Scroll with the mouse wheel, arrow keys, Page Up or Page Down."
 
+      readonly property real step: root.list.pitch
       function scrollTo(position) {
         cancelFlick()
-        contentY = Math.max(0, Math.min(position, Math.max(0, contentHeight - height)))
+        var max = Math.max(0, contentHeight - height)
+        contentY = Math.max(0, Math.min(max, Math.round(position / step) * step))
       }
       onContentHeightChanged: scrollTo(contentY)
       onHeightChanged: scrollTo(contentY)
+      onMovementEnded: scrollTo(contentY)
       Keys.onPressed: function(event) {
         switch (event.key) {
-        case Qt.Key_Up: scrollTo(contentY - 32); break
-        case Qt.Key_Down: scrollTo(contentY + 32); break
-        case Qt.Key_PageUp: scrollTo(contentY - height); break
-        case Qt.Key_PageDown: scrollTo(contentY + height); break
+        case Qt.Key_Up: scrollTo(contentY - step); break
+        case Qt.Key_Down: scrollTo(contentY + step); break
+        case Qt.Key_PageUp: scrollTo(contentY - Math.max(1, root.list.shownRows) * step); break
+        case Qt.Key_PageDown: scrollTo(contentY + Math.max(1, root.list.shownRows) * step); break
         case Qt.Key_Home: scrollTo(0); break
         case Qt.Key_End: scrollTo(contentHeight); break
         default: event.accepted = false; return
         }
         event.accepted = true
       }
+      WheelHandler {
+        // One notch moves one row, so the list always rests on a whole row.
+        onWheel: function(event) {
+          var notches = event.angleDelta.y / 120
+          if (notches === 0) notches = event.pixelDelta.y / listViewport.step
+          listViewport.scrollTo(listViewport.contentY - Math.round(notches || 0) * listViewport.step)
+        }
+      }
       TapHandler { onTapped: listViewport.forceActiveFocus() }
       Controls.ScrollBar.vertical: Controls.ScrollBar {
         parent: content
-        x: listViewport.width + 6
+        x: listViewport.width + Math.min(6, root.padX - 7)
         y: listViewport.y
         height: listViewport.height
         width: 6
-        policy: Controls.ScrollBar.AsNeeded
+        // Only when there is a whole row to scroll to (rounding must not show it).
+        policy: listViewport.contentHeight > listViewport.height + 0.5 ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
         contentItem: Rectangle {
           implicitWidth: 6
           radius: T.radius.bar
@@ -251,81 +307,51 @@ BorderSurface {
       Column {
         id: listContent
         width: listViewport.width
-        spacing: T.list.rowGap
-
-        Text {
-          width: parent.width
-          visible: !root.hasLoaded && root.disks.length === 0
-          textFormat: Text.PlainText
-          text: "Loading disk usage..."
-          color: Theme.resolveMutedColor(root.textColor)
-          font.family: Style.font.family
-          font.pixelSize: T.type.body
-        }
-
-        Text {
-          width: parent.width
-          visible: root.errorMessage !== ""
-          textFormat: Text.PlainText
-          text: root.errorMessage
-          color: Commons.Color.urgent
-          font.family: Style.font.family
-          font.pixelSize: T.type.body
-          wrapMode: Text.Wrap
-        }
-
-        Text {
-          width: parent.width
-          visible: root.hasLoaded && root.errorMessage === "" && root.disks.length === 0
-          textFormat: Text.PlainText
-          text: root.mountFilter.length > 0 ? "No matching filesystems" : "No filesystems found"
-          color: Theme.resolveMutedColor(root.textColor)
-          font.family: Style.font.family
-          font.pixelSize: T.type.body
-        }
+        spacing: root.list.pitch - root.rowHeight
 
         Repeater {
           model: root.disks
 
-          Column {
+          Item {
             id: diskRow
             required property var modelData
             required property int index
 
             width: content.width
-            spacing: T.spacing.xs
+            height: root.rowHeight
 
-            Row {
-              width: parent.width
-              spacing: 0
+            Text {
+              id: mountText
+              // Takes what the usage figure leaves, never less than a third.
+              textFormat: Text.PlainText
+              text: diskRow.modelData.mount
+              color: root.textColor
+              font.family: Style.font.family
+              font.pixelSize: T.type.body
+              font.weight: T.weight.semibold
+              elide: Text.ElideRight
+              width: Math.max(parent.width / 3, parent.width - usedText.implicitWidth - T.spacing.sm)
+            }
 
-              Text {
-                // Takes what the usage figure leaves, never less than a third.
-                textFormat: Text.PlainText
-                text: diskRow.modelData.mount
-                color: root.textColor
-                font.family: Style.font.family
-                font.pixelSize: T.type.body
-                font.weight: T.weight.semibold
-                elide: Text.ElideRight
-                width: Math.max(parent.width / 3, parent.width - usedText.implicitWidth - T.spacing.sm)
-              }
-
-              Text {
-                id: usedText
-                textFormat: Text.PlainText
-                text: diskRow.modelData.used + " / " + diskRow.modelData.size
-                color: Theme.resolveMutedColor(root.textColor)
-                font.family: Style.font.family
-                font.pixelSize: T.type.caption
-                horizontalAlignment: Text.AlignRight
-                elide: Text.ElideLeft
-                width: parent.width - x
-              }
+            Text {
+              id: usedText
+              anchors.right: parent.right
+              anchors.verticalCenter: mountText.verticalCenter
+              textFormat: Text.PlainText
+              // Compact rows show the percentage here (the detail line is gone).
+              text: root.compactRows ? diskRow.modelData.percent + "%"
+                : diskRow.modelData.used + " / " + diskRow.modelData.size
+              color: Theme.resolveMutedColor(root.textColor)
+              font.family: Style.font.family
+              font.pixelSize: T.type.caption
+              horizontalAlignment: Text.AlignRight
+              elide: Text.ElideLeft
+              width: Math.max(0, parent.width - mountText.width - T.spacing.sm)
             }
 
             // Usage bar
             Item {
+              y: Math.ceil(diskNameMetrics.height) + T.spacing.xs
               width: parent.width
               height: T.list.barHeight
 
@@ -348,6 +374,8 @@ BorderSurface {
             }
 
             Text {
+              visible: !root.compactRows
+              y: Math.ceil(diskNameMetrics.height) + 2 * T.spacing.xs + T.list.barHeight
               width: parent.width
               elide: Text.ElideRight
               textFormat: Text.PlainText
@@ -364,7 +392,7 @@ BorderSurface {
     Rectangle {
       objectName: "listCardFocus"
       anchors.fill: listViewport
-      visible: listViewport.activeFocus
+      visible: listViewport.activeFocus && listViewport.visible
       color: "transparent"
       border.width: 1
       border.color: root.accentColor
