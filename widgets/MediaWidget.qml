@@ -210,10 +210,13 @@ BorderSurface {
   readonly property bool hasMedia: activePlayer !== null
     && (hasTrackMetadata(activePlayer) || activePlayer.isPlaying
       || activePlayer.playbackState === MprisPlaybackState.Paused)
-  readonly property string title: activePlayer ? (activePlayer.trackTitle || "Unknown track") : ""
-  readonly property string artist: activePlayer ? (activePlayer.trackArtist || "") : ""
-  readonly property string album: activePlayer && activePlayer.trackAlbum ? activePlayer.trackAlbum : ""
-  readonly property string artUrl: activePlayer && activePlayer.trackArtUrl ? activePlayer.trackArtUrl : ""
+  function boundedMediaText(value, maximum) {
+    return String(value === null || value === undefined ? "" : value).slice(0, maximum)
+  }
+  readonly property string title: activePlayer ? boundedMediaText(activePlayer.trackTitle || "Unknown track", 512) : ""
+  readonly property string artist: activePlayer ? boundedMediaText(activePlayer.trackArtist, 512) : ""
+  readonly property string album: activePlayer ? boundedMediaText(activePlayer.trackAlbum, 512) : ""
+  readonly property string artUrl: activePlayer ? boundedMediaText(activePlayer.trackArtUrl, 8192) : ""
   readonly property string artworkRequestKey: root.playerKey(root.activePlayer) + "\n"
     + root.title + "\n" + root.artist + "\n" + root.album + "\n" + root.artUrl
   property string artworkSource: ""
@@ -284,7 +287,7 @@ BorderSurface {
       }
     }
   }
-  readonly property string identity: activePlayer ? (activePlayer.identity || activePlayer.desktopEntry || "") : ""
+  readonly property string identity: activePlayer ? boundedMediaText(activePlayer.identity || activePlayer.desktopEntry || "", 256) : ""
   readonly property bool isPlaying: activePlayer ? activePlayer.isPlaying : false
 
   // ── Position tracking (seconds, not microseconds) ──
@@ -331,7 +334,7 @@ BorderSurface {
     if (key !== root.timingKey || epoch !== root.timingEpoch || root.seeking || !root.activePlayer) return false
     if (!sample || (sample.position !== null && (!isFinite(sample.position) || sample.position < 0))
         || !isFinite(sample.length) || sample.length < 0) return false
-    if (sample.title !== String(root.activePlayer.trackTitle || "")) return false
+    if (sample.title !== boundedMediaText(root.activePlayer.trackTitle || "", 512)) return false
     var metadata = root.activePlayer.metadata || {}
     // Qt exposes an object-path variant as an opaque object, whose String()
     // includes a QVariant wrapper rather than the D-Bus path. Compare only
@@ -635,6 +638,7 @@ BorderSurface {
           fillMode: Image.PreserveAspectCrop
           sourceSize.width: root.artworkSourceSize
           sourceSize.height: root.artworkSourceSize
+          asynchronous: true
           visible: root.artworkSource !== "" && status === Image.Ready
         }
 
