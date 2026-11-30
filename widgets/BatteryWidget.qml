@@ -84,8 +84,13 @@ BorderSurface {
   readonly property bool pillsShown: root.pack.pills
   readonly property bool compactLayout: root.tier !== "stacked"
   // Geometry of the three parts, per tier (see SizeTier.batteryPack).
-  readonly property real statusHeight: Math.ceil(16 * root.k)
+  readonly property real statusHeight: Math.ceil((root.controlsBelow ? 18 : 16) * root.k)
   readonly property real pillHeight: Math.round(26 * root.k)
+  readonly property bool controlsBelow: root.tier === "beside" && root.pillsShown
+    && root.innerHeight >= root.effectiveGaugeDiameter + 8 * root.k + root.pillHeight
+  readonly property bool powerDetailShown: root.controlsBelow && root.showPower
+    && root.batteryInfo.available && root.batteryInfo.power !== ""
+  readonly property real powerDetailHeight: root.powerDetailShown ? Math.ceil(14 * root.k) : 0
   readonly property real pillRowWidth: root.tier === "stacked" ? Math.min(root.innerWidth, 280 * root.k)
     : root.tier === "beside" ? Math.min(root.innerWidth - root.effectiveGaugeDiameter - 12 * root.k, 240 * root.k)
     : Math.min(240 * root.k, Math.max(132 * root.k, root.innerWidth - root.effectiveGaugeDiameter - 8 * root.k - 90 * root.k - 8 * root.k))
@@ -99,6 +104,7 @@ BorderSurface {
     : root.effectiveGaugeDiameter + 8 * root.k + root.statusWidth + (root.pillsShown ? 8 * root.k + root.pillRowWidth : 0)
   readonly property real blockHeight: root.tier === "stacked"
     ? root.effectiveGaugeDiameter + 18 * root.k + 10 * root.k + root.statusHeight + (root.pillsShown ? 10 * root.k + root.pillHeight : 0)
+    : root.controlsBelow ? root.effectiveGaugeDiameter + 8 * root.k + root.pillHeight
     : root.effectiveGaugeDiameter
 
   color: root.cardColor
@@ -391,7 +397,9 @@ BorderSurface {
 
     // Status (or a profile error in its place), beside or under the ring.
     readonly property real statusX: root.tier === "stacked" ? 0 : root.effectiveGaugeDiameter + (root.tier === "beside" ? 12 : 8) * root.k
-    readonly property real sideColumnHeight: root.statusHeight + (root.pillsShown ? 8 * root.k + root.pillHeight : 0)
+    readonly property real sideColumnHeight: root.statusHeight + root.powerDetailHeight
+      + (root.powerDetailShown ? 4 * root.k : 0)
+      + (root.pillsShown && !root.controlsBelow ? 8 * root.k + root.pillHeight : 0)
     readonly property real statusY: root.tier === "stacked" ? root.effectiveGaugeDiameter + 28 * root.k
       : root.tier === "beside" ? (root.effectiveGaugeDiameter - sideColumnHeight) / 2
       : (root.effectiveGaugeDiameter - root.statusHeight) / 2
@@ -403,18 +411,38 @@ BorderSurface {
       y: content.statusY
       width: Math.max(0, root.statusWidth)
       height: root.statusHeight
-      text: root.compactSummary
+      text: root.controlsBelow ? root.statusText : root.compactSummary
       textFormat: Text.PlainText
-      color: Theme.resolveMutedColor(root.textColor)
+      color: root.controlsBelow ? Theme.resolveSecondaryColor(root.textColor) : Theme.resolveMutedColor(root.textColor)
       visible: root.profileError === ""
       font.family: Style.font.family
-      font.pixelSize: T.type.body * root.k
+      font.pixelSize: (root.controlsBelow ? T.type.title : T.type.body) * root.k
       horizontalAlignment: root.tier === "stacked" ? Text.AlignHCenter : Text.AlignLeft
       verticalAlignment: Text.AlignVCenter
       maximumLineCount: 1
       elide: Text.ElideRight
       Accessible.role: Accessible.StaticText
-      Accessible.name: root.compactSummary
+      Accessible.name: text
+    }
+    Text {
+      id: batteryPowerDetail
+      objectName: "batteryPowerDetail"
+      x: batterySummary.x
+      y: batterySummary.y + batterySummary.height + 4 * root.k
+      width: batterySummary.width
+      height: root.powerDetailHeight
+      text: root.batteryInfo.power
+      textFormat: Text.PlainText
+      color: Theme.resolveMutedColor(root.textColor)
+      visible: root.powerDetailShown && root.profileError === ""
+      font.family: Style.font.family
+      font.pixelSize: T.type.body * root.k
+      horizontalAlignment: batterySummary.horizontalAlignment
+      verticalAlignment: Text.AlignVCenter
+      maximumLineCount: 1
+      elide: Text.ElideRight
+      Accessible.role: Accessible.StaticText
+      Accessible.name: text
     }
     Text {
       id: compactProfileError
@@ -443,12 +471,13 @@ BorderSurface {
       objectName: "batteryProfileControls"
       visible: root.pillsShown
       x: root.tier === "stacked" ? (content.width - width) / 2
-        : root.tier === "beside" ? content.statusX
+        : root.tier === "beside" ? root.controlsBelow ? 0 : content.statusX
         : content.statusX + root.statusWidth + 8 * root.k
       y: root.tier === "stacked" ? content.statusY + root.statusHeight + 10 * root.k
-        : root.tier === "beside" ? content.statusY + root.statusHeight + 8 * root.k
+        : root.tier === "beside" ? root.controlsBelow ? root.effectiveGaugeDiameter + 8 * root.k
+        : content.statusY + root.statusHeight + 8 * root.k
         : (root.effectiveGaugeDiameter - root.pillHeight) / 2
-      width: root.pillRowWidth
+      width: root.controlsBelow ? parent.width : root.pillRowWidth
       height: root.pillHeight
       spacing: 6 * root.k
 
