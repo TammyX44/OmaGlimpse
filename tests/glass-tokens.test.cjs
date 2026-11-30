@@ -47,9 +47,9 @@ test('tint keeps a readability floor and responds monotonically to strength', ()
 test('edge, highlight, noise and alert tokens stay restrained', () => {
   assert.equal(glass.edge.width, 1)
   assert.ok(glass.edge.frostedDark <= 0.16)
-  assert.ok(glass.edge.frostedLight <= 0.26)
+  assert.ok(glass.edge.frostedLight <= 0.42)
   assert.ok(glass.edge.liquidDark <= 0.20)
-  assert.ok(glass.edge.liquidLight <= 0.30)
+  assert.ok(glass.edge.liquidLight <= 0.46)
   assert.ok(glass.light.frostedTop < glass.light.liquidTop)
   assert.equal(glass.noiseAlpha, 0, 'no extra QML noise layer costs frames')
   assert.equal(glass.alert.warnTintAlpha, 0.04)
@@ -58,4 +58,38 @@ test('edge, highlight, noise and alert tokens stay restrained', () => {
   assert.equal(glass.alert.dotInset, 10)
   assert.equal(glass.alert.compactDotInset, 6)
   assert.equal(glass.alert.compactHeight, 80)
+})
+
+
+test('light material text tokens meet contrast targets on white and mid-grey backdrops', () => {
+  function hex(value) {
+    return {
+      r: parseInt(value.slice(1, 3), 16) / 255,
+      g: parseInt(value.slice(3, 5), 16) / 255,
+      b: parseInt(value.slice(5, 7), 16) / 255
+    }
+  }
+  // Catppuccin Latte is deliberately soft; it is the hard case among the light
+  // themes used for visual review. Card text uses the token-scaled ink colour.
+  const themeBackground = hex('#eff1f5')
+  const themeForeground = hex('#4c4f69')
+  const ink = {
+    r: themeForeground.r * glass.lightText.inkScale,
+    g: themeForeground.g * glass.lightText.inkScale,
+    b: themeForeground.b * glass.lightText.inkScale
+  }
+  for (const style of ['frosted', 'liquid']) {
+    const alpha = glass.tintOpacity(style, true, 50)
+    for (const backdropHex of ['#ffffff', '#808080']) {
+      const surface = glass.composite(themeBackground, hex(backdropHex), alpha)
+      const primary = glass.contrastRatio(ink, surface)
+      const secondaryInk = glass.composite(ink, surface, glass.lightText.secondaryAlpha)
+      const secondary = glass.contrastRatio(secondaryInk, surface)
+      assert.ok(primary >= 7, `${style} primary on ${backdropHex}: ${primary}`)
+      assert.ok(secondary >= 4.5, `${style} secondary on ${backdropHex}: ${secondary}`)
+    }
+  }
+  assert.ok(glass.lightText.trackAlpha >= 0.20, 'light gauge tracks remain visible')
+  assert.ok(glass.lightEdge.outerFrosted >= 0.08 && glass.lightEdge.outerFrosted <= 0.12)
+  assert.ok(glass.lightEdge.outerLiquid >= 0.08 && glass.lightEdge.outerLiquid <= 0.12)
 })

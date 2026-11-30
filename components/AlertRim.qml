@@ -2,6 +2,7 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 import "../lib/GlassTokens.js" as Glass
+import "../lib/WidgetTheme.js" as Theme
 
 // Sustained-reading state drawn inside a card's bounds (see
 // lib/ReadingAlert.js): a barely-there tint shift plus one small status dot.
@@ -18,7 +19,7 @@ Item {
   // Last shown level, so red fades out red instead of turning amber first.
   property int shownLevel: 1
   onLevelChanged: if (rim.level > 0) rim.shownLevel = Math.min(2, rim.level)
-  readonly property color tone: rim.shownLevel >= 2 ? Commons.Color.urgent : Commons.Color.warning
+  readonly property color tone: Theme.resolveStatusColor(rim.shownLevel >= 2 ? Commons.Color.urgent : Commons.Color.warning)
   // True only while the indicator is on screen at full strength.
   property bool settled: false
   readonly property bool critical: rim.shownLevel >= 2

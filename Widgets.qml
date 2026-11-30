@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -1450,7 +1451,9 @@ PanelWindow {
       // Click-through: when enabled, the card ignores all mouse input.
       readonly property bool clickThrough: !root.editMode && Config.widgetClickThrough(root.config, card.widgetId)
 
-      // Soft drop shadow behind the card for elevation
+      readonly property bool lightCard: (0.2126 * root.resolvedCardBg.r + 0.7152 * root.resolvedCardBg.g + 0.0722 * root.resolvedCardBg.b) >= 0.5
+
+      // Dark-theme shadow, kept pixel-identical to the existing material.
       Rectangle {
         anchors.fill: parent
         anchors.margins: -4
@@ -1458,6 +1461,32 @@ PanelWindow {
         color: Qt.rgba(0, 0, 0, 0.35)
         z: -1
         opacity: 0.8
+        visible: !card.lightCard
+      }
+
+      // Light-theme lift: a tight contact shadow plus a wide soft one. Without
+      // these a pale translucent card has no separation from pale wallpaper.
+      Rectangle {
+        anchors.fill: parent
+        anchors.margins: -2
+        anchors.verticalCenterOffset: 1
+        radius: root.cardRadius + 2
+        color: Qt.rgba(0, 0, 0, 0.12)
+        z: -2
+        visible: card.lightCard
+        layer.enabled: visible
+        layer.effect: MultiEffect { blurEnabled: true; blur: 0.35; blurMax: 16 }
+      }
+      Rectangle {
+        anchors.fill: parent
+        anchors.margins: -10
+        anchors.verticalCenterOffset: 8
+        radius: root.cardRadius + 10
+        color: Qt.rgba(0, 0, 0, 0.075)
+        z: -3
+        visible: card.lightCard
+        layer.enabled: visible
+        layer.effect: MultiEffect { blurEnabled: true; blur: 1.0; blurMax: 32 }
       }
 
       // Card surfaces are owned by the wrapper rather than by the widget
@@ -1477,6 +1506,7 @@ PanelWindow {
         styleName: root.cardStyle
         strength: root.materialStrength
         baseColor: root.resolvedCardBg
+        inkColor: root.resolvedText
       }
 
       // Sustained-reading highlight (lib/ReadingAlert.js): the rim warms while

@@ -16,6 +16,7 @@ Item {
   // RGB source for the tint. Widgets.qml passes the resolved theme/custom card
   // colour; this component chooses the material alpha from GlassTokens.
   property color baseColor: Commons.Color.background
+  property color inkColor: Commons.Color.foreground
 
   readonly property string effectiveStyle: Glass.normalizeStyle(styleName)
   readonly property bool liquid: effectiveStyle === Glass.STYLE_LIQUID
@@ -28,7 +29,8 @@ Item {
     : (lightTheme ? Glass.edge.frostedLight : Glass.edge.frostedDark)
   readonly property real topAlpha: liquid ? Glass.light.liquidTop : Glass.light.frostedTop
   readonly property real midAlpha: liquid ? Glass.light.liquidMid : Glass.light.frostedMid
-  readonly property real bottomAlpha: liquid ? Glass.light.liquidBottom : Glass.light.frostedBottom
+  readonly property real bottomAlpha: (liquid ? Glass.light.liquidBottom : Glass.light.frostedBottom) + (lightTheme ? 0.04 : 0)
+  readonly property real outerEdgeAlpha: liquid ? Glass.lightEdge.outerLiquid : Glass.lightEdge.outerFrosted
 
   visible: active
 
@@ -52,11 +54,22 @@ Item {
     }
   }
 
-  // One-pixel light inner stroke. Liquid adds only a faint inner contour: a
-  // dimensional rim, not lensing, displacement, rainbow fringing or glare.
+  // Light materials need a dual edge: a dark outer hairline separates the
+  // card from pale wallpaper, while the inset light stroke keeps the glass edge
+  // crisp. The hairline is light-theme-only, so dark rendering is unchanged.
   Rectangle {
+    visible: glass.lightTheme
     anchors.fill: parent
     radius: glass.radius
+    color: "transparent"
+    border.width: Glass.edge.width
+    border.color: Qt.rgba(glass.inkColor.r, glass.inkColor.g, glass.inkColor.b, glass.outerEdgeAlpha)
+  }
+
+  Rectangle {
+    anchors.fill: parent
+    anchors.margins: glass.lightTheme ? 1 : 0
+    radius: Math.max(0, glass.radius - (glass.lightTheme ? 1 : 0))
     color: "transparent"
     border.width: Glass.edge.width
     border.color: Qt.rgba(1, 1, 1, glass.edgeAlpha)
@@ -65,8 +78,8 @@ Item {
   Rectangle {
     visible: glass.liquid
     anchors.fill: parent
-    anchors.margins: 1
-    radius: Math.max(0, glass.radius - 1)
+    anchors.margins: glass.lightTheme ? 2 : 1
+    radius: Math.max(0, glass.radius - (glass.lightTheme ? 2 : 1))
     color: "transparent"
     border.width: Glass.edge.width
     border.color: Qt.rgba(1, 1, 1, glass.lightTheme ? Glass.edge.contourLight : Glass.edge.contourDark)
