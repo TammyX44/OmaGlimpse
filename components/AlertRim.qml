@@ -3,9 +3,11 @@ import qs.Commons
 import qs.Commons as Commons
 
 // The sustained-reading highlight drawn over a card (see lib/ReadingAlert.js):
-// a 2 px rim and a faint wash in the theme's warning colour (level 1) or
-// urgent colour (level 2). Fill the card with it; it adds nothing to the
-// card's layout. Fades follow Style.duration, so reduced motion turns them off.
+// a rim and a faint wash in the theme's warning colour (level 1) or urgent
+// colour (level 2). Red is also thicker and stronger, so the two levels stay
+// apart in muted themes and without relying on colour alone. Fill the card
+// with it; it adds nothing to the card's layout. Fades follow Style.duration,
+// so reduced motion turns them off.
 Rectangle {
   id: rim
   objectName: "alertRim"
@@ -18,9 +20,10 @@ Rectangle {
   // blends, but a rim fading in starts in its own colour.
   property bool settled: false
 
-  color: Qt.rgba(rim.tone.r, rim.tone.g, rim.tone.b, 0.08)
+  readonly property bool critical: rim.shownLevel >= 2
+  color: Qt.rgba(rim.tone.r, rim.tone.g, rim.tone.b, rim.critical ? 0.14 : 0.07)
   border.color: rim.tone
-  border.width: 2
+  border.width: rim.critical ? 3 : 2
   opacity: rim.level > 0 ? 1 : 0
   visible: rim.opacity > 0
   onOpacityChanged: rim.settled = rim.opacity > 0.99
