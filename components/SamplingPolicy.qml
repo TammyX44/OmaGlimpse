@@ -155,7 +155,7 @@ Scope {
   Process {
     id: lockDBusProc
     running: false
-    command: ["gdbus", "monitor", "--session", "-y", "-d", "org.freedesktop.login1"]
+    command: ["gdbus", "monitor", "--system", "-d", "org.freedesktop.login1"]
     stdout: SplitParser {
       onRead: function(data) {
         if (!root.monitoringEnabled) return
@@ -177,7 +177,7 @@ Scope {
   Process {
     id: lockHintProc
     running: false
-    command: ["gdbus", "call", "--session", "--dest", "org.freedesktop.login1",
+    command: ["gdbus", "call", "--system", "--dest", "org.freedesktop.login1",
       "--object-path", "/org/freedesktop/login1/session/auto",
       "--method", "org.freedesktop.DBus.Properties.Get",
       "org.freedesktop.login1.Session", "LockedHint"]
