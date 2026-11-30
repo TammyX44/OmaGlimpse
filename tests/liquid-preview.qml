@@ -62,7 +62,7 @@ ShellRoot {
           strength: root.strength
           baseColor: root.surface
           inkColor: root.ink
-          backdropPlate: root.styleName === "liquid" ? plate : null
+          backdropPlate: root.styleName === "flat" ? null : plate
           originX: card.x
           originY: card.y
           screenWidth: screen.width
@@ -173,7 +173,7 @@ ShellRoot {
       onTriggered: {
         ticks++
         var themeOk = root.wantLight ? root.lightSurface : true
-        var plateOk = root.styleName !== "liquid" || plate.ready
+        var plateOk = root.styleName === "flat" || plate.ready
         if ((!themeOk || !plateOk || !cSys.widgetItem) && ticks < 24) return
         if (!laid) {
           screen.layout()

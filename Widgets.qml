@@ -1466,13 +1466,15 @@ PanelWindow {
       readonly property bool clickThrough: !root.editMode && Config.widgetClickThrough(root.config, card.widgetId)
 
       readonly property bool lightCard: (0.2126 * root.resolvedCardBg.r + 0.7152 * root.resolvedCardBg.g + 0.0722 * root.resolvedCardBg.b) >= 0.5
+      // Flat keeps the original shadow. Frosted and Liquid scale it with strength.
+      readonly property real shadowAmount: root.cardStyle === Glass.STYLE_FLAT ? 1 : Glass.emphasis(root.materialStrength)
 
-      // Dark-theme shadow, kept pixel-identical to the existing material.
+      // Dark-theme shadow. Flat stays at the original alpha.
       Rectangle {
         anchors.fill: parent
         anchors.margins: -4
         radius: root.cardRadius + 4
-        color: Qt.rgba(0, 0, 0, 0.35)
+        color: Qt.rgba(0, 0, 0, 0.35 * card.shadowAmount)
         z: -1
         opacity: 0.8
         visible: !card.lightCard
@@ -1485,22 +1487,22 @@ PanelWindow {
         anchors.margins: -2
         anchors.verticalCenterOffset: 1
         radius: root.cardRadius + 2
-        color: Qt.rgba(0, 0, 0, 0.12)
+        color: Qt.rgba(0, 0, 0, 0.12 * card.shadowAmount)
         z: -2
         visible: card.lightCard
         layer.enabled: visible
-        layer.effect: MultiEffect { blurEnabled: true; blur: 0.35; blurMax: 16 }
+        layer.effect: MultiEffect { blurEnabled: true; blur: Math.min(1, 0.35 * card.shadowAmount); blurMax: 16 }
       }
       Rectangle {
         anchors.fill: parent
         anchors.margins: -10
         anchors.verticalCenterOffset: 8
         radius: root.cardRadius + 10
-        color: Qt.rgba(0, 0, 0, 0.075)
+        color: Qt.rgba(0, 0, 0, 0.075 * card.shadowAmount)
         z: -3
         visible: card.lightCard
         layer.enabled: visible
-        layer.effect: MultiEffect { blurEnabled: true; blur: 1.0; blurMax: 32 }
+        layer.effect: MultiEffect { blurEnabled: true; blur: Math.min(1, 1.0 * card.shadowAmount); blurMax: 32 }
       }
 
       // Card surfaces are owned by the wrapper rather than by the widget

@@ -527,7 +527,7 @@ PanelWindow {
 
           Text {
             width: parent.width
-            text: "Hyprland owns blur size and passes; Material strength controls only the card tint, which stays readable without blur."
+            text: "0 is clear glass and 100 is a heavy frost. On a still wallpaper the card blurs that image itself, from none to about 48 px, and deepens the tint, edge and shadow. Hyprland's blur is separate and is not changed here. A video wallpaper cannot be sampled, so the slider only changes tint, edge and shadow."
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             color: Qt.rgba(panel.textColor.r, panel.textColor.g, panel.textColor.b, 0.65)

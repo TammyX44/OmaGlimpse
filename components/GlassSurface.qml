@@ -1,12 +1,14 @@
 import QtQuick
+import QtQuick.Effects
 import qs.Commons as Commons
 import "../lib/GlassTokens.js" as Glass
 
-// Shared frosted/liquid card material. The compositor supplies the real
-// backdrop blur through BackgroundEffect; this item supplies the tint, light
-// falloff and inner edge. It deliberately has no animated glare and no noise
-// canvas: nothing here repaints per frame, and the material stays readable as
-// a static tinted surface when compositor blur is unavailable.
+// Shared frosted/liquid card material. Liquid refracts the shared wallpaper
+// plate. Frosted, when that plate is a still image, blurs the same plate
+// inside the card; the blur is captured when the card, the strength or the
+// wallpaper changes, not on every frame. Hyprland's blur is left alone. Video
+// and software rendering fall back to the tinted rectangle. No animated glare
+// and no noise canvas.
 Item {
   id: glass
 
@@ -24,26 +26,94 @@ Item {
   readonly property real baseLuma: 0.2126 * baseColor.r + 0.7152 * baseColor.g + 0.0722 * baseColor.b
   readonly property bool lightTheme: baseLuma >= 0.5
   readonly property real tintOpacity: Glass.tintOpacity(effectiveStyle, lightTheme, strength)
-  readonly property real edgeAlpha: liquid
+  readonly property real emphasis: Glass.emphasis(strength)
+  readonly property real edgeAlpha: emphasis * (liquid
     ? (lightTheme ? Glass.edge.liquidLight : Glass.edge.liquidDark)
-    : (lightTheme ? Glass.edge.frostedLight : Glass.edge.frostedDark)
-  readonly property real topAlpha: liquid ? Glass.light.liquidTop : Glass.light.frostedTop
-  readonly property real midAlpha: liquid ? Glass.light.liquidMid : Glass.light.frostedMid
-  readonly property real bottomAlpha: (liquid ? Glass.light.liquidBottom : Glass.light.frostedBottom) + (lightTheme ? 0.04 : 0)
-  readonly property real outerEdgeAlpha: liquid ? Glass.lightEdge.outerLiquid : Glass.lightEdge.outerFrosted
+    : (lightTheme ? Glass.edge.frostedLight : Glass.edge.frostedDark))
+  readonly property real topAlpha: emphasis * (liquid ? Glass.light.liquidTop : Glass.light.frostedTop)
+  readonly property real midAlpha: emphasis * (liquid ? Glass.light.liquidMid : Glass.light.frostedMid)
+  readonly property real bottomAlpha: emphasis * ((liquid ? Glass.light.liquidBottom : Glass.light.frostedBottom) + (lightTheme ? 0.04 : 0))
+  readonly property real outerEdgeAlpha: emphasis * (liquid ? Glass.lightEdge.outerLiquid : Glass.lightEdge.outerFrosted)
+  readonly property real blurRadius: Glass.plateBlurRadius(strength)
+  // Long side stays within 360 px. Higher strength samples even smaller, which
+  // is both cheaper and a coarser frost. One card is well under half a megabyte.
+  readonly property real sampleScale: 1 - 0.55 * Glass.unitStrength(strength)
+  readonly property int sampleW: Math.max(48, Math.min(360, Math.round(Math.max(1, width) * sampleScale)))
+  readonly property int sampleH: Math.max(32, Math.min(360, Math.round(Math.max(1, height) * sampleScale)))
   // Set by Widgets.qml when the shared wallpaper plate is a still image.
-  // Software rendering cannot run ShaderEffect, so the restrained liquid
-  // material stays in place there.
+  // Software rendering cannot run ShaderEffect or MultiEffect, so the tinted
+  // rectangle stays in place there.
   property Item backdropPlate: null
   property real originX: 0
   property real originY: 0
   property real screenWidth: 0
   property real screenHeight: 0
-  readonly property bool lensActive: liquid && backdropPlate && backdropPlate.ready
+  readonly property bool plateLive: backdropPlate && backdropPlate.ready
     && screenWidth > 1 && screenHeight > 1
     && GraphicsInfo.api !== GraphicsInfo.Software && GraphicsInfo.api !== GraphicsInfo.Null
+  readonly property bool lensActive: liquid && plateLive
+  readonly property bool frostActive: active && !liquid && plateLive
+  readonly property string platePath: backdropPlate ? backdropPlate.resolvedPath : ""
+
+  function refreshFrost() {
+    if (!frostActive) return
+    frostCrop.scheduleUpdate()
+  }
 
   visible: active
+
+  onFrostActiveChanged: refreshFrost()
+  onOriginXChanged: refreshFrost()
+  onOriginYChanged: refreshFrost()
+  onWidthChanged: refreshFrost()
+  onHeightChanged: refreshFrost()
+  onBlurRadiusChanged: refreshFrost()
+  onRadiusChanged: refreshFrost()
+  onPlatePathChanged: refreshFrost()
+  onSampleWChanged: refreshFrost()
+  onSampleHChanged: refreshFrost()
+
+  // Rounded mask for the frosted crop. Kept out of the blurred item so the
+  // effect can read it.
+  Rectangle {
+    id: frostMask
+    anchors.fill: parent
+    radius: glass.radius
+    color: "white"
+    visible: false
+  }
+
+  // The crop is live:false, so the shared plate is sampled only when
+  // refreshFrost runs. The layer caches the blur; it updates when that crop
+  // or the strength changes, not on a timer. A second ShaderEffectSource does
+  // not see this layer while the item is hidden, so the blurred item is shown
+  // directly.
+  Item {
+    id: frostSource
+    width: glass.width
+    height: glass.height
+    visible: glass.frostActive
+    ShaderEffectSource {
+      id: frostCrop
+      anchors.fill: parent
+      sourceItem: glass.backdropPlate ? glass.backdropPlate.texture : null
+      sourceRect: Qt.rect(glass.originX, glass.originY, Math.max(1, glass.width), Math.max(1, glass.height))
+      live: false
+      hideSource: false
+      smooth: true
+      textureSize: Qt.size(glass.sampleW, glass.sampleH)
+    }
+    layer.enabled: glass.frostActive
+    layer.effect: MultiEffect {
+      blurEnabled: glass.blurRadius >= 0.5
+      blur: Math.min(1, glass.blurRadius / Glass.BLUR_MAX)
+      blurMax: Glass.BLUR_MAX
+      // The default multiplier is 0, which leaves the image sharp.
+      blurMultiplier: 1
+      maskEnabled: true
+      maskSource: frostMask
+    }
+  }
 
   Loader {
     anchors.fill: parent
@@ -120,6 +190,6 @@ Item {
     radius: Math.max(0, glass.radius - (glass.lightTheme ? 2 : 1))
     color: "transparent"
     border.width: Glass.edge.width
-    border.color: Qt.rgba(1, 1, 1, glass.lightTheme ? Glass.edge.contourLight : Glass.edge.contourDark)
+    border.color: Qt.rgba(1, 1, 1, glass.emphasis * (glass.lightTheme ? Glass.edge.contourLight : Glass.edge.contourDark))
   }
 }

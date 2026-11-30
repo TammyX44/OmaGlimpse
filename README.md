@@ -52,7 +52,7 @@ Cards have three global material styles in settings:
 - **Frosted** — the default. Hyprland blurs what is behind each rounded card, and the plugin adds a restrained theme-coloured tint, top highlight and 1 px inner edge.
 - **Liquid** — the same frosted blur with a slightly clearer tint, stronger edge light and a faint inner contour. It is intentionally restrained: no moving glare or lensing shader.
 
-**Material strength** adjusts the plugin's tint/material, not Hyprland's blur radius. Blur size, passes, noise, brightness, contrast and vibrancy remain your Hyprland `decoration.blur` settings (Omarchy already enables blur by default). Quickshell cannot report whether the compositor accepted the blur request, so Frosted and Liquid keep enough tint to remain readable even when compositor blur is unavailable; there are no animated effects to disable for reduced motion. Older `blurEnabled` / `blurIntensity` settings migrate automatically to Flat/Frosted and Material strength.
+**Material strength** runs from clear glass (0) to a heavy frost (100). On a still wallpaper the card blurs that image itself, up to about 48 px, and deepens the tint, edge and shadow. Hyprland's `decoration.blur` settings still apply underneath and are not changed by the slider. A video wallpaper is not sampled, so the slider only changes tint, edge and shadow there. Quickshell cannot report whether the compositor accepted the blur request, so Frosted and Liquid keep enough tint to remain readable even when compositor blur is unavailable; there are no animated effects to disable for reduced motion. Older `blurEnabled` / `blurIntensity` settings migrate automatically to Flat/Frosted and Material strength.
 
 ## Screenshots
 

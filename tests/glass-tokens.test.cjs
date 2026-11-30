@@ -33,15 +33,36 @@ test('tint keeps a readability floor and responds monotonically to strength', ()
       const zero = glass.tintOpacity(style, lightTheme, 0)
       const mid = glass.tintOpacity(style, lightTheme, 55)
       const full = glass.tintOpacity(style, lightTheme, 100)
-      assert.ok(zero >= 0.38, `${style} has a no-blur readability floor`)
+      assert.ok(zero >= (lightTheme ? 0.54 : 0.22), `${style} keeps the contrast floor`)
       assert.ok(zero < mid && mid < full, `${style} tint increases with strength`)
-      assert.ok(full <= 0.70, `${style} does not become opaque`)
+      assert.ok(full - zero >= 0.30, `${style} tint span is visible (${full - zero})`)
+      assert.ok(full <= 0.92, `${style} does not become opaque`)
+      let previous = -1
+      for (let strength = 0; strength <= 100; strength += 5) {
+        const alpha = glass.tintOpacity(style, lightTheme, strength)
+        assert.ok(alpha >= previous, `${style} tint steps down at ${strength}`)
+        previous = alpha
+      }
     }
     assert.ok(glass.tintOpacity('frosted', lightTheme, 55) > glass.tintOpacity('liquid', lightTheme, 55),
       'liquid is the clearer variant at the same strength')
   }
   assert.ok(glass.tintOpacity('frosted', true, 55) > glass.tintOpacity('frosted', false, 55),
     'light glass needs more tint for dark text')
+})
+
+test('plate blur radius tracks strength from crisp to heavy frost', () => {
+  assert.equal(glass.plateBlurRadius(0), 0)
+  assert.ok(glass.plateBlurRadius(100) - glass.plateBlurRadius(0) >= 24)
+  assert.equal(glass.plateBlurRadius(100), glass.BLUR_MAX)
+  let previous = -1
+  for (let strength = 0; strength <= 100; strength += 5) {
+    const radius = glass.plateBlurRadius(strength)
+    assert.ok(radius >= previous, `blur steps down at ${strength}`)
+    previous = radius
+  }
+  assert.ok(glass.emphasis(0) < glass.emphasis(55) && glass.emphasis(55) < glass.emphasis(100))
+  assert.ok(Math.abs(glass.emphasis(55) - 1) < 0.08, 'the default strength stays near the previous edge weight')
 })
 
 test('edge, highlight, noise and alert tokens stay restrained', () => {
