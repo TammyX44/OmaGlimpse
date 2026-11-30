@@ -169,7 +169,7 @@ Each card's expanded settings have a **Workspaces** field. Type workspace number
 
 &nbsp;
 
-When a card's main reading stays high, its rim and a faint wash across the card turn amber, and red if it gets worse. It is drawn over the card without moving or covering anything, at every card size, with trends, in edit mode and with workspace rules. Colours come from your theme (its warning and urgent colours), and red is also thicker and stronger so the two levels differ without relying on colour. Fades follow the shell's reduced-motion setting.
+When a card's main reading stays high, its rim and a faint wash across the card turn amber, and red if it gets worse. It is drawn over the card without moving anything or hiding any content, at every card size, with trends, in edit mode and with workspace rules. Colours come from your theme (its warning and urgent colours), and red is also thicker and stronger so the two levels differ without relying on colour. Fades follow the shell's reduced-motion setting.
 
 | Card | Reading | Amber at | Red at | Amber / red settle back at |
 | --- | --- | --- | --- | --- |
