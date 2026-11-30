@@ -12,6 +12,7 @@ import "../lib/MetricHistory.js" as History
 import "../lib/WidgetSizing.js" as Sizing
 import "../lib/SizeTier.js" as Tier
 import "../lib/WidgetTokens.js" as T
+import "../lib/ReadingAlert.js" as Alert
 import "../components"
 
 // System monitor card: CPU, RAM, and GPU circular gauges.
@@ -33,6 +34,23 @@ BorderSurface {
   property bool samplingEnabled: true
   property real samplingMultiplier: 1
   readonly property bool samplingActive: root.samplingEnabled && root.visible
+  // Sustained-reading highlight (lib/ReadingAlert.js): the worst of CPU and RAM.
+  readonly property bool alertEnabled: Alert.enabledFor(root.config, root.widgetId)
+  readonly property int alertLevel: Alert.worst([cpuAlert.level, ramAlert.level])
+  SustainedAlert {
+    id: cpuAlert
+    objectName: "cpuAlert"
+    kind: "cpu"
+    active: root.alertEnabled && root.samplingActive && root.showCpu
+    value: root.cpuReady ? root.cpuValue : NaN
+  }
+  SustainedAlert {
+    id: ramAlert
+    objectName: "ramAlert"
+    kind: "ram"
+    active: root.alertEnabled && root.samplingActive && root.showRam
+    value: root.memReady ? root.memValue : NaN
+  }
   signal gpuSelected(string deviceId)
 
   // --- Config-driven settings ---

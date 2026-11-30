@@ -12,6 +12,8 @@ import "../lib/WidgetSizing.js" as Sizing
 import "../lib/SizeTier.js" as Tier
 import "../lib/WidgetTheme.js" as Theme
 import "../lib/WidgetTokens.js" as T
+import "../components"
+import "../lib/ReadingAlert.js" as Alert
 
 // Disk usage card: per-mount usage bars with size/used/avail.
 BorderSurface {
@@ -28,6 +30,24 @@ BorderSurface {
   property bool samplingEnabled: true
   property real samplingMultiplier: 1
   readonly property bool samplingActive: root.samplingEnabled && root.visible
+  // Sustained-reading highlight (lib/ReadingAlert.js): the fullest filesystem.
+  readonly property bool alertEnabled: Alert.enabledFor(root.config, root.widgetId)
+  readonly property int alertLevel: diskAlert.level
+  readonly property real fullestPercent: {
+    var max = NaN
+    for (var i = 0; i < root.disks.length; i++) {
+      var p = Number(root.disks[i].percent)
+      if (isFinite(p) && !(p <= max)) max = p
+    }
+    return max
+  }
+  SustainedAlert {
+    id: diskAlert
+    objectName: "diskAlert"
+    kind: "disk"
+    active: root.alertEnabled && root.samplingActive
+    value: root.fullestPercent
+  }
 
   readonly property var widgetCfg: Config.widgetConfig(root.config, root.widgetId) || {}
   readonly property int refreshInterval: Config.widgetRefreshInterval(root.config, root.widgetId)

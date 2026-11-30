@@ -13,6 +13,7 @@ import "../lib/MetricHistory.js" as History
 import "../lib/WidgetSizing.js" as Sizing
 import "../lib/SizeTier.js" as Tier
 import "../lib/WidgetTokens.js" as T
+import "../lib/ReadingAlert.js" as Alert
 import "../components"
 
 // Temperature sensors card: flat list layout.
@@ -33,6 +34,16 @@ BorderSurface {
   property bool samplingEnabled: true
   property real samplingMultiplier: 1
   readonly property bool samplingActive: root.samplingEnabled && root.visible
+  // Sustained-reading highlight (lib/ReadingAlert.js): the hottest sensor, in °C.
+  readonly property bool alertEnabled: Alert.enabledFor(root.config, root.widgetId)
+  readonly property int alertLevel: tempAlert.level
+  SustainedAlert {
+    id: tempAlert
+    objectName: "tempAlert"
+    kind: "temperature"
+    active: root.alertEnabled && root.samplingActive
+    value: root.tempSampleReady ? root.hottestTemp : NaN
+  }
   readonly property var gpuDevices: root.gpuMonitor ? root.gpuMonitor.devices : []
   readonly property string selectedGpuId: (Config.widgetConfig(root.config, "systemMonitor") || {}).gpuDevice || ""
 

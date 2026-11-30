@@ -714,7 +714,7 @@ PanelWindow {
     var c = shallowClone(root.config)
     if (key === "cardRadius" || key === "gaugeDiameter" || key === "cardSpacing"
         || key === "blurEnabled" || key === "blurIntensity"
-        || key === "gaugeColorMode") {
+        || key === "gaugeColorMode" || key === "readingAlerts") {
       c.global = shallowClone(c.global || {})
       c.global[key] = value
     } else if (key === "global" && typeof value === "object") {
@@ -1237,7 +1237,7 @@ PanelWindow {
         var item = root.cardItemFor(id)
         if (item) cards.push({id:id, x:item.x, y:item.y, width:item.width, height:item.height, visible:item.visible,
           workspaces:Config.widgetWorkspaces(root.config, id), visibleOnWorkspace:item.workspaceShown,
-          opacity:item.opacity, samplingActive:item.widgetItem && item.widgetItem.samplingActive !== undefined
+          opacity:item.opacity, alertLevel:item.alertLevel, samplingActive:item.widgetItem && item.widgetItem.samplingActive !== undefined
             ? item.widgetItem.samplingActive : null})
       })
       var mediaCard = root.cardItemFor("media")
@@ -1470,6 +1470,34 @@ PanelWindow {
         color: Qt.rgba(0, 0, 0, 0.35)
         z: -1
         opacity: 0.8
+      }
+
+      // Sustained-reading highlight (lib/ReadingAlert.js): the rim warms to
+      // the theme's warning colour, or its urgent colour, while the card's main
+      // reading stays high. Drawn over the card, so nothing inside it moves.
+      readonly property int alertLevel: cardLoader.item && cardLoader.item.alertLevel !== undefined
+        ? Number(cardLoader.item.alertLevel) || 0 : 0
+      // Last shown level, so a red rim fades out red rather than turning amber.
+      property int alertShownLevel: 1
+      onAlertLevelChanged: if (card.alertLevel > 0) card.alertShownLevel = card.alertLevel
+      readonly property color alertColor: card.alertShownLevel >= 2 ? Commons.Color.urgent : Commons.Color.warning
+      // True only while a rim is already on screen at full strength.
+      property bool alertRimShown: false
+      Rectangle {
+        objectName: "alertRim"
+        anchors.fill: parent
+        radius: root.cardRadius
+        color: Qt.rgba(card.alertColor.r, card.alertColor.g, card.alertColor.b, 0.08)
+        border.color: card.alertColor
+        border.width: 2
+        z: 1
+        opacity: card.alertLevel > 0 ? 1 : 0
+        visible: opacity > 0
+        onOpacityChanged: card.alertRimShown = opacity > 0.99
+        Behavior on opacity { NumberAnimation { duration: Style.duration(450); easing.type: Easing.InOutQuad } }
+        // Amber to red (and back) blends; a rim fading in starts in its colour.
+        Behavior on color { enabled: card.alertRimShown; ColorAnimation { duration: Style.duration(450) } }
+        Behavior on border.color { enabled: card.alertRimShown; ColorAnimation { duration: Style.duration(450) } }
       }
 
       // Edit mode highlight border (visual only)

@@ -7,6 +7,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "../lib/WidgetConfig.js" as Config
 import "../lib/WidgetTheme.js" as Theme
+import "../lib/ReadingAlert.js" as Alert
 import "../components"
 
 // Full settings panel for the desktop widgets plugin.
@@ -498,6 +499,16 @@ PanelWindow {
             description: "Blur the wallpaper behind cards for a frosted glass effect."
             checked: panel.globalBool("blurEnabled", true)
             onClicked: panel.globalConfigChanged("blurEnabled", !panel.globalBool("blurEnabled", true))
+          }
+
+          // Sustained-reading highlight, all cards (each card can opt out)
+          Toggle {
+            objectName: "readingAlertsToggle"
+            width: parent.width
+            label: "Warn on sustained high readings"
+            description: "A card's rim turns amber, then red, when CPU, memory, temperature or disk use stays high, or the battery stays low, for 5 seconds. Brief spikes stay quiet."
+            checked: panel.globalBool("readingAlerts", true)
+            onClicked: panel.globalConfigChanged("readingAlerts", !panel.globalBool("readingAlerts", true))
           }
 
           // Blur intensity slider
@@ -1373,6 +1384,20 @@ PanelWindow {
                   label: "Click-through (ignore all mouse input)"
                   checked: widgetSection.wcfg.clickThrough === true
                   onToggled: panel.widgetConfigChanged(widgetSection.wid, "clickThrough", value)
+                }
+
+                // Sustained-reading highlight for this card
+                CompactToggle {
+                  objectName: widgetSection.wid + "ReadingAlertToggle"
+                  width: expandedSettings.rowWidth
+                  visible: Alert.supports(widgetSection.wid)
+                  enabled: panel.globalBool("readingAlerts", true)
+                  opacity: enabled ? 1 : 0.5
+                  label: widgetSection.wid === "battery" ? "Warn when the battery stays low"
+                    : widgetSection.wid === "diskUsage" ? "Warn when a disk stays nearly full"
+                    : "Warn on sustained high readings"
+                  checked: widgetSection.wcfg.readingAlert !== false
+                  onToggled: panel.widgetConfigChanged(widgetSection.wid, "readingAlert", value)
                 }
 
                 // Which workspaces this card shows on (empty = all)

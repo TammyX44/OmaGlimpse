@@ -12,6 +12,7 @@ import "../lib/SamplingModel.js" as Sampling
 import "../lib/WidgetSizing.js" as Sizing
 import "../lib/SizeTier.js" as Tier
 import "../lib/WidgetTokens.js" as T
+import "../lib/ReadingAlert.js" as Alert
 import "../components"
 
 // Battery & power card: circular charge gauge, status text, and
@@ -31,6 +32,17 @@ BorderSurface {
   property bool samplingEnabled: true
   property real samplingMultiplier: 1
   readonly property bool samplingActive: root.samplingEnabled && root.visible
+  // Sustained-reading highlight (lib/ReadingAlert.js): low charge, only while
+  // running on the battery. Charging or plugged in is never a warning.
+  readonly property bool alertEnabled: Alert.enabledFor(root.config, root.widgetId)
+  readonly property int alertLevel: batteryAlert.level
+  SustainedAlert {
+    id: batteryAlert
+    objectName: "batteryAlert"
+    kind: "battery"
+    active: root.alertEnabled && root.samplingActive
+    value: root.batteryPresent && root.batteryState === "discharging" ? root.batteryFraction * 100 : NaN
+  }
 
   // --- Config-driven settings ---
   readonly property var widgetCfg: Config.widgetConfig(root.config, root.widgetId) || {}
