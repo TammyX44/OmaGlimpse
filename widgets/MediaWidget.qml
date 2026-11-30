@@ -9,6 +9,7 @@ import "../lib/WidgetConfig.js" as Config
 import "../lib/WidgetTheme.js" as Theme
 import "../lib/SamplingModel.js" as Sampling
 import "../lib/WidgetSizing.js" as Sizing
+import "../lib/SizeTier.js" as Tier
 import "../lib/WidgetTokens.js" as T
 
 // Media now-playing card.
@@ -42,49 +43,76 @@ BorderSurface {
   readonly property bool showControls: root.widgetCfg.showControls !== false
   readonly property real widgetCardWidth: Number(root.widgetCfg.cardWidth) || 0
 
+  // Set by Widgets.qml: how many times larger than this layout the card is drawn.
+  property real contentScale: 1
   color: root.cardColor
-  borderSpec: Border.surfaceSpec("widget", "border", root.borderColor, 1)
-  radius: root.cardRadius
+  borderSpec: Tier.scaledBorder(Border.surfaceSpec("widget", "border", root.borderColor, 1), root.contentScale)
+  radius: root.cardRadius / Math.max(1, root.contentScale)
   padding: 0
 
   width: widgetCardWidth > 0 ? widgetCardWidth : 340
   // Auto keeps the original footprint in every playback state. These defaults
   // must not depend on the compressed rows, content height, or resolved height.
   readonly property real naturalCardHeight: 64 + 20 + 14 + (root.showControls ? 44 + 14 : 0) + 24
-  readonly property real minimumCardHeight: root.showControls ? 100 : 80
+  readonly property real minimumCardHeight: Sizing.minCardHeight
+  readonly property real minimumCardWidth: Sizing.minCardWidth
   height: Sizing.cardHeight(root.widgetCfg.cardHeight, root.naturalCardHeight, root.minimumCardHeight)
 
+  // --- Size response (see lib/SizeTier.js and README "How cards respond to size") ---
+  //   strip  – under 100 px tall: art, title/artist and (when wide) the controls in one row
+  //   row    – art beside title/artist/player, timeline, controls
+  //   stacked – tall cards: the artwork on top, as large as the card allows
   readonly property bool compactLayout: root.height < root.naturalCardHeight
-  readonly property bool inlineControls: root.compactLayout && root.showControls && root.width >= 360
-  readonly property bool compactMetadata: root.compactLayout && !root.inlineControls && root.height < 140
-  readonly property bool stackedArtwork: root.showAlbumArt && root.width < 280 && root.height >= 260
+  readonly property bool stripLayout: root.height < 100
+  // Strips keep the timeline once there is room for it under the track row.
+  readonly property bool timelineShown: !root.stripLayout || root.height >= 80
+  // Narrow strips keep play/pause inline (the other buttons return with room),
+  // so playback is never left without a control.
+  readonly property bool miniTransport: root.showControls && root.stripLayout && root.width < 300
+  readonly property bool inlineControls: root.showControls && root.compactLayout
+    && (root.miniTransport || root.width >= (root.stripLayout ? 300 : 360))
+  readonly property bool controlsShown: root.showControls
+  readonly property real inlineButtons: root.miniTransport ? 1 : 4
+  readonly property bool compactMetadata: root.compactLayout && (root.stripLayout || !root.inlineControls) && root.height < 140
+  readonly property bool stackedArtwork: root.showAlbumArt && root.height >= 260 && (root.width < 280 || root.height >= root.width * 1.15)
   readonly property real contentMargin: root.compactLayout ? 6 : 16
   readonly property real contentInsets: root.compactLayout ? 12 : 24
   readonly property real layoutSpacing: root.compactLayout ? 4 : 14
-  readonly property real seekRowHeight: root.compactLayout ? 24 : 20
+  readonly property real seekRowHeight: !root.timelineShown ? 0 : root.stripLayout ? 16 : root.compactLayout ? 22 : 20
+  readonly property real seekBlock: root.timelineShown ? root.seekRowHeight + root.layoutSpacing : 0
   readonly property real transportButtonSize: Math.min(
-    (root.width - 2 * root.contentMargin - (root.inlineControls ? 3 : 4) * root.transportSpacing)
-      / (root.inlineControls ? 4 : 5),
-    root.compactLayout ? Math.max(28, Math.min(44, 28 + (root.height - root.minimumCardHeight) / 4)) : 44)
+    (root.width - 2 * root.contentMargin - (root.inlineControls ? root.inlineButtons - 1 : 4) * root.transportSpacing)
+      / (root.inlineControls ? root.inlineButtons : 5),
+    root.stripLayout ? Math.max(20, Math.min(32, root.trackRowHeightStrip))
+      : root.compactLayout ? Math.max(28, Math.min(44, 28 + (root.height - 100) / 4)) : 44)
   readonly property real transportSpacing: root.compactLayout ? 4
     : Math.min(8, Math.max(4, (root.width - 2 * root.contentMargin - 5 * 28) / 4))
-  readonly property real metadataHeight: root.compactMetadata ? 28 : 54
-  readonly property real trackRowHeight: root.compactLayout
-    ? root.height - root.contentInsets - root.seekRowHeight - root.layoutSpacing
-      - (root.showControls && !root.inlineControls ? root.transportButtonSize + root.layoutSpacing : 0)
+  // Title and artist lines; on the shortest strips only the title.
+  readonly property bool artistShown: !root.stripLayout || root.trackRowHeight >= 30
+  readonly property real metadataHeight: root.compactMetadata ? (root.artistShown ? 30 : 16) : 54
+  readonly property real trackRowHeightStrip: root.height - root.contentInsets - root.seekBlock
+  readonly property real trackRowHeight: root.stripLayout ? root.trackRowHeightStrip
+    : root.compactLayout && !root.stackedArtwork
+    ? root.height - root.contentInsets - root.seekBlock
+      - (root.controlsShown && !root.inlineControls ? root.transportButtonSize + root.layoutSpacing : 0)
     : (root.stackedArtwork
       ? Math.min(root.width - 2 * root.contentMargin + root.metadataHeight + root.layoutSpacing,
-          root.height - root.contentInsets - root.seekRowHeight - root.layoutSpacing
-            - (root.showControls ? root.transportButtonSize + root.layoutSpacing : 0))
+          root.height - root.contentInsets - root.seekBlock
+            - (root.controlsShown ? root.transportButtonSize + root.layoutSpacing : 0))
       : Math.min(128, 64 + Math.max(0, root.height - root.naturalCardHeight)))
   readonly property real artworkDiameter: root.stackedArtwork
     ? root.trackRowHeight - root.metadataHeight - root.layoutSpacing
-    : Math.min(root.trackRowHeight, Math.max(28, root.width - 2 * root.contentMargin - root.layoutSpacing
-        - (root.inlineControls ? 4 * root.transportButtonSize + 3 * root.transportSpacing + root.layoutSpacing : 0) - 90))
+    : Math.min(root.trackRowHeight, Math.max(20, root.width - 2 * root.contentMargin - root.layoutSpacing
+        - (root.inlineControls ? root.inlineButtons * root.transportButtonSize
+          + (root.inlineButtons - 1) * root.transportSpacing + root.layoutSpacing : 0) - 90))
+  // Artwork is decoded at the size it is shown (in power-of-two steps, so a
+  // drag does not re-decode it every pixel), so a magnified card stays sharp.
+  readonly property int artworkSourceSize: Math.min(1024, 128 * Math.pow(2, Math.max(0,
+    Math.ceil(Math.log(Math.max(1, root.artworkDiameter * root.contentScale * 1.25) / 128) / Math.LN2))))
   // Reserve seek space for unknown durations too; metadata/state cannot change
   // the card's height or introduce a content -> height -> content binding loop.
-  readonly property real playbackContentHeight: root.trackRowHeight + root.seekRowHeight + root.layoutSpacing
-    + (root.showControls && !root.inlineControls ? root.transportButtonSize + root.layoutSpacing : 0)
+  readonly property real playbackContentHeight: root.trackRowHeight + root.seekBlock
+    + (root.controlsShown && !root.inlineControls ? root.transportButtonSize + root.layoutSpacing : 0)
 
   // ── Player selection (mirrors Omarchy Service.qml logic) ──
 
@@ -601,8 +629,8 @@ BorderSurface {
           anchors.fill: parent
           source: root.artworkSource
           fillMode: Image.PreserveAspectCrop
-          sourceSize.width: 128
-          sourceSize.height: 128
+          sourceSize.width: root.artworkSourceSize
+          sourceSize.height: root.artworkSourceSize
           visible: root.artworkSource !== "" && status === Image.Ready
         }
 
@@ -624,6 +652,7 @@ BorderSurface {
           - (root.inlineControls ? transportRow.width + root.layoutSpacing : 0)
         height: root.metadataHeight
         spacing: root.compactMetadata ? 0 : 4
+        clip: true
 
         Text {
           objectName: "mediaTitle"
@@ -633,7 +662,7 @@ BorderSurface {
           font.family: Style.font.family
           font.pixelSize: root.compactMetadata ? T.type.title : T.type.lead
           font.weight: T.weight.bold
-          height: root.compactMetadata ? 14 : 18
+          height: root.compactMetadata ? 16 : 18
           lineHeightMode: Text.FixedHeight
           lineHeight: height
           elide: Text.ElideRight
@@ -645,6 +674,7 @@ BorderSurface {
         Text {
           objectName: "mediaArtist"
           textFormat: Text.PlainText
+          visible: root.artistShown
           text: root.compactMetadata
             ? root.artist + (root.artist && root.identity ? " · " : "") + root.identity : root.artist
           color: Theme.resolveMutedColor(root.textColor)
@@ -685,7 +715,7 @@ BorderSurface {
       width: parent.width
       height: root.seekRowHeight
       y: trackInfo.height + root.layoutSpacing
-      visible: root.timelineAvailable
+      visible: root.timelineAvailable && root.timelineShown
       Accessible.role: Accessible.StaticText
       Accessible.name: "Playback timeline"
       Accessible.description: !root.durationAvailable ? "Track duration unavailable from this player"
@@ -783,17 +813,18 @@ BorderSurface {
     Item {
       id: transportRow
       objectName: "mediaTransportRow"
-      width: (root.inlineControls ? 4 : 5) * root.transportButtonSize
-        + (root.inlineControls ? 3 : 4) * root.transportSpacing
+      width: (root.inlineControls ? root.inlineButtons : 5) * root.transportButtonSize
+        + (root.inlineControls ? root.inlineButtons - 1 : 4) * root.transportSpacing
       x: root.inlineControls ? parent.width - width : (parent.width - width) / 2
       y: root.inlineControls ? (trackInfo.height - height) / 2
-        : trackInfo.height + root.layoutSpacing + seekRow.height + root.layoutSpacing
-      visible: root.showControls && root.hasMedia
+        : trackInfo.height + root.layoutSpacing + (root.timelineShown ? seekRow.height + root.layoutSpacing : 0)
+      visible: root.controlsShown && root.hasMedia
       height: root.transportButtonSize
 
       // Previous
       Item {
         id: previousButton
+        visible: !root.miniTransport
         x: (0 + (root.inlineControls ? 0 : 1)) * (root.transportButtonSize + root.transportSpacing)
         objectName: "mediaPreviousButton"
         width: root.transportButtonSize
@@ -847,7 +878,7 @@ BorderSurface {
       // Play/Pause
       Rectangle {
         id: playPauseButton
-        x: (1 + (root.inlineControls ? 0 : 1)) * (root.transportButtonSize + root.transportSpacing)
+        x: root.miniTransport ? 0 : (1 + (root.inlineControls ? 0 : 1)) * (root.transportButtonSize + root.transportSpacing)
         objectName: "mediaPlayPauseButton"
         width: root.transportButtonSize
         height: width
@@ -894,6 +925,7 @@ BorderSurface {
       // Next
       Item {
         id: nextButton
+        visible: !root.miniTransport
         x: (2 + (root.inlineControls ? 0 : 1)) * (root.transportButtonSize + root.transportSpacing)
         objectName: "mediaNextButton"
         width: root.transportButtonSize
@@ -947,6 +979,7 @@ BorderSurface {
       // Repeat: off → playlist → track → off
       Item {
         id: loopButton
+        visible: !root.miniTransport
         x: (3 + (root.inlineControls ? 0 : 1)) * (root.transportButtonSize + root.transportSpacing)
         objectName: "mediaLoopButton"
         width: root.transportButtonSize
