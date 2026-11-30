@@ -146,6 +146,104 @@ A card is exactly the size you give it, and it fills that size: there is no fixe
 
 Auto sizes, and cards with only a width set, keep their classic look (rings grow with extra width, as before).
 
+</details>
+
+<details>
+<summary><strong>Sampling and power behavior</strong></summary>
+
+&nbsp;
+
+All card collectors pause while the session is locked, the selected display is powered off, or the overlay is hidden. In power-saver mode, sampling intervals become three times longer, with an immediate refresh on resume. UPower and MPRIS keep their normal event-driven updates. Lock and display state are checked by bounded IPC calls every two seconds, and a failed check keeps the last known state. This reduces polling. It is not a claim of zero CPU use.
+
+- **Top Processes** measures changes in process CPU ticks between snapshots. 100% is one fully busy logical CPU, so multithreaded processes can exceed 100%. A first sample or a reused PID shows a dash until there is a valid baseline. Memory is available immediately.
+- **Power profiles** update promptly from service notifications. Hardware confirmation still follows a requested change, and a ten-second firmware check (thirty seconds in saver mode) catches hotkeys that bypass the service. Pending and failed requests are shown.
+- **Network Speed** uses **Automatic** scaling, which rises promptly and falls gradually, or a fixed **MB/s** reference. Pauses, interface changes and counter resets rebaseline the rate instead of producing a false spike.
+
+</details>
+
+<details>
+<summary><strong>Multiple GPUs</strong></summary>
+
+&nbsp;
+
+Scroll over the GPU gauge, drag horizontally, or use the arrows that appear on hover. With the gauge focused, the arrow keys work too. The gauge and labels slide together so the card size stays fixed, and fast scrolling keeps one pending step instead of restarting the transition. Scrolling and dragging are disabled in edit mode and when the card is click-through.
+
+Default titles are **Integrated GPU** and **Discrete GPU** when the model is recognizable, with the hardware name underneath. Uncertain devices get a vendor title such as **Intel GPU** or **AMD GPU**. Under **System Monitor** settings you can choose the selected GPU and give each device a custom name. Clearing a name restores the default. Selection and names are saved by PCI identity, not by a changing DRM card number, and if the selected GPU disappears the first available device is shown until it returns.
+
+The Temperature card uses the selected GPU's temperature. Both cards share one GPU collector at the shortest refresh interval their enabled readings need. Hardware discovery runs every 30 seconds. AMD sensors use direct file reads, NVIDIA queries are bounded and back off after failure, and Intel's optional tool streams samples. A sleeping GPU shows "Sleeping", and missing usage shows "Unavailable" with a dash instead of a false 0%.
+
+Intel usage needs both `intel_gpu_top` and permission to read hardware performance counters. If the tool reports "Permission denied", installing it is not enough. See the [Linux performance-counter access documentation](https://www.kernel.org/doc/html/latest/admin-guide/perf-security.html) for `CAP_PERFMON` setup. OmaGlimpse runs the collector as your normal user and never changes permissions.
+
+On first launch with older saved settings, the plugin clears space below the taller GPU card. Only manually positioned cards that are affected move down (horizontal positions stay), already-clear layouts stay put, and if there is not enough room the cards stay in place and the overlap warning remains available. This runs once.
+
+</details>
+
+<details>
+<summary><strong>Media card details</strong></summary>
+
+&nbsp;
+
+The media card works with apps that expose MPRIS, including supported browsers and audio and video players. It reserves its playback height while idle, so starting a player never expands it over neighboring cards. If an older saved layout already overlaps, reposition the cards or apply a position preset once.
+
+The timeline keeps its place even when a player omits timing data: unavailable times show `--:--`, and seeking is disabled until both duration and position are valid. Playback controls stay available for playing or paused sources without track metadata, subject to the player's capabilities and the **Show playback controls** setting. Switching players or tracks cancels an unfinished seek.
+
+The repeat button cycles **Off, Playlist, Track** for the displayed player and is disabled when the player does not support repeat control. Progress reads fresh position and duration every two seconds while visible, with rate-aware interpolation in between. This catches same-track repeats and late duration changes even when a player sends no change signals. Reads use Python 3 and systemd's `busctl`. A percentage seek bar needs a real duration. Some BloomeeTunes Linux builds publish a stale position and omit `mpris:length`, so their MPRIS integration must be fixed before external widgets can seek reliably.
+
+Remote HTTPS artwork is bounded and sanitized before Qt reads it. Only validated static PNG data is published, with compressed text, color profiles, EXIF and animation chunks stripped. Other remote image formats show the placeholder, and local artwork files still work. This addresses the PNG metadata expansion finding in [marketplace issue #11152](https://github.com/omacom/omarchy-plugin-marketplace/issues/11152). Publishing still requires validation of the final exact commit.
+
+</details>
+
+<details>
+<summary><strong>Settings clipboard handling</strong></summary>
+
+&nbsp;
+
+The settings window exists only while open. Its native text renderers stay read-only even during keyboard editing, which stops Qt's automatic clipboard-availability handler from reading foreign clipboard offers. Explicit **Ctrl+V** or **Shift+Insert** runs an asynchronous helper with a 16 KiB input cap and one shared two-second deadline for MIME discovery and content. Oversized, slow, non-text and invalid UTF-8 offers are rejected, and closing or leaving the field cancels the request. No clipboard watcher runs in the background.
+
+Fields keep cursor navigation, mouse selection, select-all, copy and cut, and bounded undo and redo. Direct key text and UTF-8 paste work. Native IME and preedit composition are not available through the read-only renderer. Paste errors are exposed through the field's accessibility description.
+
+</details>
+
+## Shell commands (IPC)
+
+OmaGlimpse registers an IPC target named `io.github.tammyx44.omaglimpse`, so you can drive it from keybindings or scripts:
+
+```bash
+qs ipc --path /usr/share/omarchy/shell call io.github.tammyx44.omaglimpse openSettings
+```
+
+| Function | What it does |
+| --- | --- |
+| `openSettings` | Open the settings panel. |
+| `openWidgetSettings <widgetId>` | Open settings focused on one card: `systemMonitor`, `battery`, `media`, `topProcesses`, `networkSpeed`, `diskUsage` or `temperature`. |
+| `closeSettings` | Close the settings panel. |
+| `toggleEdit` | Toggle layout edit mode. |
+| `preset <name>` | Apply a position preset: `left`, `right`, `top`, `bottom`, `center` or `spread`. |
+| `undo` | Undo the last layout change. |
+| `rescan` | Reload the config file. |
+| `status` | Print card positions, config and save state, GPU discovery and media state as JSON. |
+
+If Omarchy is installed somewhere other than `/usr/share/omarchy/shell`, change the `--path` value to match.
+
+## Project structure
+
+```text
+manifest.json         Omarchy plugin manifest (id, version, entry points)
+Widgets.qml           Desktop overlay: layout, settings, config persistence, IPC
+SettingsButton.qml    Bar button that opens settings
+widgets/              The seven cards plus GPU and artwork parts
+components/           Shared UI: gauges, toggles, dropdowns, context menu,
+                      safe text field, sampling policy
+settings/             Settings panel, layout editor and size controls
+lib/                  Pure JavaScript: config, models, theme, design tokens,
+                      sizing, layout profiles, sampling, GPU, network history
+scripts/              Helper processes: process and media snapshots, album art
+                      fetching, bounded clipboard paste, GPU discovery
+tests/                Node, Python and QML checks, plus the collector benchmark
+assets/, preview.png  Screenshots, GPU preview and demo video
+docs/                 Project notes, such as the widget audit
+```
+
 ## Development
 
 CI runs the Node tests, validates `manifest.json` and runs the Python tests. `sh tests/run-all.sh` runs everything below plus a strict resize sweep. The full local set:
