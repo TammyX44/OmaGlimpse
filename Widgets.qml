@@ -992,6 +992,7 @@ PanelWindow {
   // Apply a position preset to all enabled widgets.
   // Uses actual card heights for accurate stacking.
   function applyPreset(preset) {
+    if (["spread", "left", "right", "top", "bottom", "center"].indexOf(preset) === -1) return
     if (root.layoutSwitchPending) return
     if (!root.config.widgets) return
     var ids = root.allEnabledIds
