@@ -94,8 +94,8 @@ Scope {
     root.displayEventsAlive = true
     Hyprland.refreshMonitors()
     root.syncDisplayFromHyprland()
-    if (!root.lockDBusProc.running) root.lockDBusProc.running = true
-    if (!root.lockHintProc.running) root.lockHintProc.running = true
+    if (!lockDBusProc.running) lockDBusProc.running = true
+    if (!lockHintProc.running) lockHintProc.running = true
     root.queueLockProbe()
     if (Sampling.snapshotsIncomplete(Hyprland.monitors.values,
         Sampling.monitorSnapshots(Hyprland.monitors.values), root.screenName)) {

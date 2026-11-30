@@ -19,3 +19,14 @@ test("every gdbus call to login1 uses the system bus only", () => {
   }
   assert.ok(commands.length > 0)
 })
+
+// Ids are not properties of the root object: `root.lockDBusProc` is undefined
+// and throws a TypeError at runtime that the offscreen tests (which run with
+// monitoring off) never hit.
+test("child objects are referenced by id, never through root", () => {
+  const ids = [...source.matchAll(/^\s*id:\s*([A-Za-z0-9_]+)\s*$/gm)].map(m => m[1]).filter(id => id !== "root")
+  assert.ok(ids.length >= 4)
+  for (const id of ids) {
+    assert.ok(!new RegExp("\\broot\\." + id + "\\b").test(source), "root." + id + " is undefined; use " + id)
+  }
+})
