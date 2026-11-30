@@ -11,7 +11,7 @@ import "../lib/ReadingAlert.js" as Alert
 import "../components"
 
 // Full settings panel for the desktop widgets plugin.
-// Opens as a centered overlay PanelWindow with a dark scrim.
+// Opens as an overlay PanelWindow docked to the right edge, with no dimming scrim.
 // All changes write through signals back to Widgets.qml which persists them.
 PanelWindow {
   id: panel
@@ -235,10 +235,13 @@ PanelWindow {
     }
   }
 
-  // --- Scrim background ---
+  // --- Click-away area ---
+  // No dimming scrim: the cards stay fully visible while the settings are
+  // open, so changes to card style, material strength, sizes and positions can
+  // be judged live. A click outside the card still closes the panel.
   Rectangle {
     anchors.fill: parent
-    color: Qt.rgba(0, 0, 0, 0.5)
+    color: "transparent"
 
     MouseArea {
       anchors.fill: parent
@@ -250,7 +253,11 @@ PanelWindow {
   BorderSurface {
     id: settingsCard
     objectName: "widgetSettingsCard"
-    anchors.centerIn: parent
+    // Docked to the right edge on normal screens, so it does not cover the
+    // middle of the desktop where the cards usually sit; centred on narrow ones.
+    readonly property bool dockRight: parent.width >= 1100
+    anchors.verticalCenter: parent.verticalCenter
+    x: dockRight ? parent.width - width - 24 : (parent.width - width) / 2
     width: Math.min(560, Math.max(320, parent.width - 40))
     height: Math.min(820, parent.height - 40)
     color: panel.cardColor
