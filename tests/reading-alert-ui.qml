@@ -50,7 +50,10 @@ ShellRoot {
     // test). Long refresh intervals keep real /proc reads from overwriting
     // the simulated values for the length of the test.
     function sampleOn() {
-      for (var id of ["systemMonitor", "temperature", "diskUsage", "battery"]) item(id).samplingEnabled = true
+      // The policy (not each card) is switched on, so config changes, which
+      // re-bind every card to the policy, keep sampling on as in real use.
+      findChild(desktop, "samplingPolicy").enabled = true
+      for (var id of ["systemMonitor", "temperature", "diskUsage", "battery"]) verify(item(id).samplingEnabled, id)
     }
     function init() { sampleOn() }
     function initTestCase() {
@@ -95,7 +98,7 @@ ShellRoot {
       compare(c.alertLevel, 2, "not released at once")
       holdCpu(30, 500)
       compare(c.alertLevel, 0)
-      verify(same(c.alertColor, Commons.Color.urgent), "fades out in the colour it had")
+      verify(same(rim("systemMonitor").tone, Commons.Color.urgent), "fades out in the colour it had")
       tryVerify(function() { return !rim("systemMonitor").visible }, 2000)
     }
     function test_d_sustained_ram_is_amber_and_hysteresis_holds_it() {
@@ -103,7 +106,7 @@ ShellRoot {
       sm.memValue = 93
       wait(600)
       compare(card("systemMonitor").alertLevel, 1)
-      verify(same(card("systemMonitor").alertColor, Commons.Color.warning), "amber is the theme's warning colour")
+      verify(same(rim("systemMonitor").tone, Commons.Color.warning), "amber is the theme's warning colour")
       sm.memValue = 89 // inside the 2-point margin under 90
       wait(500)
       compare(card("systemMonitor").alertLevel, 1)
@@ -182,8 +185,18 @@ ShellRoot {
         compare(rim("systemMonitor").height, c.height)
         holdCpu(10, 600)
       }
-      desktop.editMode = true
       holdCpu(97, 700)
+      compare(c.alertLevel, 2)
+      // Resizing (a config change) and edit mode keep a shown rim.
+      desktop.updateWidgetConfig("systemMonitor", "cardWidth", 0)
+      desktop.updateWidgetConfig("systemMonitor", "cardHeight", 0)
+      sampleOn()
+      wait(50)
+      compare(c.alertLevel, 2, "kept across a resize")
+      desktop.editMode = true
+      wait(50)
+      compare(c.alertLevel, 2, "kept when edit mode turns on")
+      holdCpu(97, 300)
       compare(c.alertLevel, 2, "still shown in edit mode")
       verify(rim("systemMonitor").z < 2, "below the edit-mode border")
       desktop.editMode = false

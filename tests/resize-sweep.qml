@@ -3,6 +3,7 @@ import QtTest
 import Quickshell
 import Quickshell.Services.Mpris
 import "widgets"
+import "components"
 import "lib/WidgetConfig.js" as Config
 import "lib/SizeTier.js" as Tier
 
@@ -19,6 +20,9 @@ import "lib/SizeTier.js" as Tier
 ShellRoot {
   id: suite
   property bool ready: false
+  // SWEEP_ALERT=1|2 draws the sustained-reading rim (as Widgets.qml does) on
+  // every case, checks it covers exactly the card, and shows it in the PNGs.
+  readonly property int alertLevel: Number(Quickshell.env("SWEEP_ALERT") || 0)
   Timer { interval: 300; running: true; onTriggered: suite.ready = true }
 
   component FixturePlayer: QtObject {
@@ -63,13 +67,13 @@ ShellRoot {
       Rectangle { anchors.fill: parent; color: "#1b1f2a" }
       // One holder per card: the holder is the card as Widgets.qml places it,
       // the widget inside is laid out at the virtual size and scaled up.
-      Item { id: h_systemMonitor; property alias w: w_systemMonitor; SystemMonitor { id: w_systemMonitor; samplingEnabled: false; transformOrigin: Item.TopLeft } }
-      Item { id: h_battery; visible: false; property alias w: w_battery; BatteryWidget { id: w_battery; samplingEnabled: false; transformOrigin: Item.TopLeft } }
-      Item { id: h_media; visible: false; property alias w: w_media; MediaWidget { id: w_media; samplingEnabled: false; players: [player]; transformOrigin: Item.TopLeft } }
-      Item { id: h_topProcesses; visible: false; property alias w: w_topProcesses; TopProcesses { id: w_topProcesses; samplingEnabled: false; transformOrigin: Item.TopLeft } }
-      Item { id: h_networkSpeed; visible: false; property alias w: w_networkSpeed; NetworkSpeed { id: w_networkSpeed; samplingEnabled: false; transformOrigin: Item.TopLeft } }
-      Item { id: h_diskUsage; visible: false; property alias w: w_diskUsage; DiskUsage { id: w_diskUsage; samplingEnabled: false; transformOrigin: Item.TopLeft } }
-      Item { id: h_temperature; visible: false; property alias w: w_temperature; Temperature { id: w_temperature; samplingEnabled: false; transformOrigin: Item.TopLeft } }
+      Item { id: h_systemMonitor; property alias w: w_systemMonitor; SystemMonitor { id: w_systemMonitor; samplingEnabled: false; transformOrigin: Item.TopLeft } AlertRim { objectName: "rim"; anchors.fill: parent; radius: w_systemMonitor.cardRadius; level: suite.alertLevel } }
+      Item { id: h_battery; visible: false; property alias w: w_battery; BatteryWidget { id: w_battery; samplingEnabled: false; transformOrigin: Item.TopLeft } AlertRim { objectName: "rim"; anchors.fill: parent; radius: w_battery.cardRadius; level: suite.alertLevel } }
+      Item { id: h_media; visible: false; property alias w: w_media; MediaWidget { id: w_media; samplingEnabled: false; players: [player]; transformOrigin: Item.TopLeft } AlertRim { objectName: "rim"; anchors.fill: parent; radius: w_media.cardRadius; level: suite.alertLevel } }
+      Item { id: h_topProcesses; visible: false; property alias w: w_topProcesses; TopProcesses { id: w_topProcesses; samplingEnabled: false; transformOrigin: Item.TopLeft } AlertRim { objectName: "rim"; anchors.fill: parent; radius: w_topProcesses.cardRadius; level: suite.alertLevel } }
+      Item { id: h_networkSpeed; visible: false; property alias w: w_networkSpeed; NetworkSpeed { id: w_networkSpeed; samplingEnabled: false; transformOrigin: Item.TopLeft } AlertRim { objectName: "rim"; anchors.fill: parent; radius: w_networkSpeed.cardRadius; level: suite.alertLevel } }
+      Item { id: h_diskUsage; visible: false; property alias w: w_diskUsage; DiskUsage { id: w_diskUsage; samplingEnabled: false; transformOrigin: Item.TopLeft } AlertRim { objectName: "rim"; anchors.fill: parent; radius: w_diskUsage.cardRadius; level: suite.alertLevel } }
+      Item { id: h_temperature; visible: false; property alias w: w_temperature; Temperature { id: w_temperature; samplingEnabled: false; transformOrigin: Item.TopLeft } AlertRim { objectName: "rim"; anchors.fill: parent; radius: w_temperature.cardRadius; level: suite.alertLevel } }
     }
 
     TestCase {
@@ -244,6 +248,13 @@ ShellRoot {
             var o = inter(texts[i].r, texts[j].r)
             if (o && o.w > 1.5 && o.h > 1.5) problems.push("overlap " + texts[i].label + " / " + texts[j].label)
           }
+        if (suite.alertLevel > 0) {
+          var rimItem = null
+          for (var ri = 0; ri < holder.children.length; ri++) if (holder.children[ri].objectName === "rim") rimItem = holder.children[ri]
+          if (!rimItem || !rimItem.visible) problems.push("alert rim missing")
+          else if (Math.abs(rimItem.x) > 0.5 || Math.abs(rimItem.y) > 0.5 || Math.abs(rimItem.width - cw) > 0.5 || Math.abs(rimItem.height - chh) > 0.5)
+            problems.push("alert rim does not match the card [" + [rimItem.x, rimItem.y, rimItem.width, rimItem.height].join(",") + "]")
+        }
         var fill = ink ? (ink.w * ink.h) / (cw * chh) : 0
         var fillW = ink ? ink.w / cw : 0, fillH = ink ? ink.h / chh : 0
         return { problems: problems, fill: fill, fillW: fillW, fillH: fillH, minFont: minFont === 99 ? 0 : minFont,
