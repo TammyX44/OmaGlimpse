@@ -255,7 +255,7 @@ BorderSurface {
       text: root.errorMessage !== "" ? root.errorMessage
         : !root.hasLoaded ? "Loading disk usage..."
         : root.mountFilter.length > 0 ? "No matching filesystems" : "No filesystems found"
-      color: root.errorMessage !== "" ? Commons.Color.urgent : Theme.resolveMutedColor(root.textColor)
+      color: root.errorMessage !== "" ? Theme.resolveStatusColor(Commons.Color.urgent) : Theme.resolveMutedColor(root.textColor)
       font.family: Style.font.family
       font.pixelSize: T.type.body
     }
@@ -386,7 +386,7 @@ BorderSurface {
                 width: parent.width * (diskRow.modelData.percent / 100)
                 height: parent.height
                 radius: T.radius.bar
-                color: diskRow.modelData.percent > 90 ? Commons.Color.urgent : root.accentColor
+                color: diskRow.modelData.percent > 90 ? Theme.resolveStatusColor(Commons.Color.urgent) : root.accentColor
 
                 Behavior on width {
                   NumberAnimation { duration: 400; easing.type: Easing.OutCubic }

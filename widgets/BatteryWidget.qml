@@ -454,7 +454,7 @@ BorderSurface {
       height: batterySummary.height
       text: root.profileError
       textFormat: Text.PlainText
-      color: Commons.Color.urgent
+      color: Theme.resolveStatusColor(Commons.Color.urgent)
       font.family: Style.font.family
       font.pixelSize: T.type.caption * root.k
       horizontalAlignment: batterySummary.horizontalAlignment

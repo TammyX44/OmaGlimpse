@@ -347,7 +347,7 @@ BorderSurface {
       text: root.errorMessage !== "" ? root.errorMessage
         : !root.samplingActive ? "Sampling paused"
         : !root.hasLoaded ? "Loading process data..." : "No processes found"
-      color: root.errorMessage !== "" ? Commons.Color.urgent : Theme.resolveMutedColor(root.textColor)
+      color: root.errorMessage !== "" ? Theme.resolveStatusColor(Commons.Color.urgent) : Theme.resolveMutedColor(root.textColor)
       font.family: Style.font.family
       font.pixelSize: T.type.body
     }
