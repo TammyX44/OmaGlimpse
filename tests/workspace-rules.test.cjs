@@ -66,8 +66,17 @@ test('visibleOn: a rule follows the active workspace', () => {
 })
 
 test('visibleOn: an unknown active workspace never hides a card', () => {
-  for (const unknown of [-1, 0, null, undefined, NaN, 'x', -98, 100, {}])
+  for (const unknown of [-1, 0, null, undefined, NaN, 'x', '', -98, -1337, 2.5, Infinity, {}, []])
     assert.equal(Rules.visibleOn([4], unknown), true)
+})
+
+test('visibleOn: a normal workspace above 99 is known, so a rule hides the card there', () => {
+  assert.equal(Rules.visibleOn([6], 100), false)
+  assert.equal(Rules.visibleOn([6], 250), false)
+  assert.equal(Rules.visibleOn([], 100), true)
+  assert.equal(Rules.visibleOn([1, 3, 4, 5], 2), false)
+  assert.equal(Rules.visibleOn([1, 3, 4, 5], 6), false)
+  for (const id of [1, 3, 4, 5]) assert.equal(Rules.visibleOn(Rules.parse('1, 3-5'), id), true)
 })
 
 test('normalize bounds ids and count and never throws', () => {
