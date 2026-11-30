@@ -1362,8 +1362,10 @@ PanelWindow {
       property real initialH: 200
       readonly property real zoom: root.zoomFor(card.widgetId,
         root.resizingId === card.widgetId && root.resizePreviewConfig ? root.resizePreviewConfig : root.config)
-      width: cardLoader.item ? cardLoader.item.width * card.zoom : card.initialW
-      height: cardLoader.item ? cardLoader.item.height * card.zoom : card.initialH
+      // A scaled card is exactly its whole-pixel size (virtual size x scale can
+      // land a hair off in floating point).
+      width: cardLoader.item ? (card.zoom !== 1 ? Math.round(cardLoader.item.width * card.zoom) : cardLoader.item.width) : card.initialW
+      height: cardLoader.item ? (card.zoom !== 1 ? Math.round(cardLoader.item.height * card.zoom) : cardLoader.item.height) : card.initialH
 
       // Trigger relayout only during initial load (first 2 seconds).
       // After that, data-driven size changes (e.g. media starting/stopping)
