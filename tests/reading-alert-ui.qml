@@ -105,9 +105,21 @@ ShellRoot {
       // The real CPU sensor is read once on start; settle on a calm value.
       holdTemp(45, 600)
       holdCpu(10, 600)
+      // Likewise the real `df` that sampling runs once on start: a nearly full
+      // disk on the machine running the tests must not decide the calm tests.
+      dfReading([["/", 40, "calm"]])
+      wait(100)
     }
 
     function test_a_calm_cards_show_no_rim() {
+      // init() re-enabled sampling, which runs one real `df`; a nearly full disk
+      // on the machine running the tests must not decide a calm-cards test.
+      wait(400)
+      dfReading([["/", 40, "calm"]])
+      tryVerify(function() { return card("diskUsage").alertLevel === 0 }, 4000, "the calm disk fixture settles the card")
+      // The rim fades out over its own animation after the level drops.
+      for (var fid of ["systemMonitor", "temperature", "diskUsage"])
+        tryVerify(function() { return rim(fid).opacity === 0 }, 3000, fid + " rim has faded out")
       for (var id of ["systemMonitor", "temperature", "diskUsage"]) {
         compare(card(id).alertLevel, 0, id)
         compare(rim(id).visible, false, id)
