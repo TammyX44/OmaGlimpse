@@ -50,7 +50,7 @@ Cards have three global material styles in settings:
 
 - **Flat** — the classic translucent card surface.
 - **Frosted** — the default. Hyprland blurs what is behind each rounded card, and the plugin adds a restrained theme-coloured tint, top highlight and 1 px inner edge.
-- **Liquid** — the same frosted blur with a slightly clearer tint, stronger edge light and a faint inner contour. It is intentionally restrained: no moving glare or lensing shader.
+- **Liquid** — adds refraction over supported still wallpapers, with a clearer tint and stronger edge light. A static inner contour replaces the refraction when wallpaper sampling is unavailable.
 
 **Material strength** runs from clear glass (0) to a heavy frost (100). On a still wallpaper the card blurs that image itself, up to about 48 px, and deepens the tint, edge and shadow. Hyprland's `decoration.blur` settings still apply underneath and are not changed by the slider. A video wallpaper is not sampled, so the slider only changes tint, edge and shadow there. Quickshell cannot report whether the compositor accepted the blur request, so Frosted and Liquid keep enough tint to remain readable even when compositor blur is unavailable; there are no animated effects to disable for reduced motion. Older `blurEnabled` / `blurIntensity` settings migrate automatically to Flat/Frosted and Material strength.
 
@@ -200,7 +200,7 @@ It is on by default. Turn it off for every card under the global **Warn on susta
 
 &nbsp;
 
-All card collectors pause while the session is locked, the selected display is powered off, the overlay is hidden, or a card is hidden by its workspace rule. In power-saver mode, sampling intervals become three times longer, with an immediate refresh on resume. UPower and MPRIS keep their normal event-driven updates. Lock and display state are checked by bounded IPC calls every two seconds, and a failed check keeps the last known state. This reduces polling. It is not a claim of zero CPU use.
+All card collectors pause while the session is locked, the selected display is powered off, the overlay is hidden, or a card is hidden by its workspace rule. In power-saver mode, sampling intervals become three times longer, with an immediate refresh on resume. UPower and MPRIS keep their normal event-driven updates. Lock and display monitoring respond to logind and Hyprland events, with bounded fallback checks that retain the last known state if a check fails.
 
 - **Top Processes** measures changes in process CPU ticks between snapshots. 100% is one fully busy logical CPU, so multithreaded processes can exceed 100%. A first sample or a reused PID shows a dash until there is a valid baseline. Memory is available immediately.
 - **Power profiles** update promptly from service notifications. Hardware confirmation still follows a requested change, and a ten-second firmware check (thirty seconds in saver mode) catches hotkeys that bypass the service. Pending and failed requests are shown.
