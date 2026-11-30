@@ -88,3 +88,10 @@ test('disk exclusions respect directory boundaries', () => {
   const raw = 'Mounted Size Used Avail Use% Source\n/run 1G 0G 1G 0% tmpfs\n/runtime-data 10G 2G 8G 20% /dev/data\n/tmp/archive 1G 0G 1G 0% /dev/temp\n/tmp-backup 10G 1G 9G 10% /dev/backup'
   assert.deepEqual(model.parseDiskUsage(raw, []).map(d => d.mount), ['/runtime-data', '/tmp-backup'])
 })
+
+test('disk parser bounds rows in a mount-table explosion', () => {
+  const rows = Array.from({length: 600}, (_, i) => `/m${i} 1G 0G 1G 0% /dev/m${i}`)
+  const parsed = model.parseDiskUsage('Mounted Size Used Avail Use% Source\n' + rows.join('\n'), [])
+  assert.equal(parsed.length, model.MAX_DISK_ROWS)
+  assert.equal(parsed[0].mount, '/m0')
+})
