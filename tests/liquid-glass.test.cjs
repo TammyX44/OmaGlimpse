@@ -117,9 +117,38 @@ test('the shader copies the shared lens constants', () => {
     '#define RIM_PX 1.8',
     '#define CONTOUR_INNER 1.1',
     '#define CONTOUR_OUTER 3.3',
-    '#define COUNTER_SCALE 0.55'
+    '#define COUNTER_SCALE 0.55',
+    '#define LIGHT_LIFT 0.055',
+    '#define LIGHT_COOL_MIX 0.30',
+    '#define LIGHT_SAT_SCALE 0.35',
+    '#define LIGHT_LIFT_RIM 0.45'
   ]) assert.ok(src.includes(token), token)
   assert.equal(liquid.LIGHT_X, -0.55)
   assert.equal(liquid.COUNTER_SCALE, 0.55)
   assert.equal(liquid.RIM_PX, 1.8)
+  assert.equal(liquid.LIGHT_LIFT, 0.055)
+  assert.equal(liquid.LIGHT_COOL_MIX, 0.30)
+})
+
+test('light interior is a cool lift and is never darker than the wallpaper', () => {
+  const latte = { r: 0xef / 255, g: 0xf1 / 255, b: 0xf5 / 255 }
+  const samples = [
+    { r: 0.96, g: 0.93, b: 0.84 },
+    { r: 0.82, g: 0.86, b: 0.78 },
+    { r: 0.25, g: 0.32, b: 0.28 },
+    { r: 0.99, g: 0.98, b: 0.96 },
+    { r: 0.55, g: 0.62, b: 0.70 }
+  ]
+  function luma(c) { return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
+  for (const sample of samples) {
+    const interior = liquid.lightInterior(sample, latte, 0, 0.07)
+    const got = luma(interior.rgb)
+    assert.ok(got + 1e-6 >= interior.sourceLuma, `darkened ${got} < ${interior.sourceLuma}`)
+    const target = Math.min(1, interior.liftedLuma)
+    const ratio = got / Math.max(1e-4, target)
+    assert.ok(ratio >= 0.92 && ratio <= 1.05, `ratio ${ratio} for luma ${interior.sourceLuma}`)
+  }
+  const lift = liquid.lightLiftColor(latte)
+  assert.ok(lift.b >= lift.r, 'the lift is cool, not warm grey')
+  assert.ok(luma(lift) > 0.97, 'the lift stays near white')
 })
