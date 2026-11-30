@@ -287,3 +287,31 @@ test('snapping stays a soft assist even while overlapping a neighbour', () => {
   const off = R.resize(start, 'se', { x: 41, y: -40 }, limits, others, { snap: false })
   assert.deepEqual([off.width, off.height], [341, 160])
 })
+
+test('sticky snapping: pointer jitter at a step or neighbour boundary never flips the size', () => {
+  const origin = { x: 0, y: 0, width: 300, height: 200 }
+  const neighbours = [{ widgetId: 'other', x: 900, y: 0, width: 347, height: 50 }]
+  function run(seq, options) {
+    let previous = null
+    return seq.map(dx => {
+      previous = R.resize(origin, 'e', { x: dx, y: 0 }, {}, neighbours, { ...(options || {}), previous })
+      return previous.width
+    })
+  }
+  // Without memory a wobble around the midpoint flips 300/310; with it, it holds.
+  const wobble = [0, 3, 4, 5, 6, 4, 5, 6, 5, 4, 6, 4, 6]
+  assert.ok(new Set(wobble.map(dx => R.resize(origin, 'e', { x: dx, y: 0 }, {}, []).width)).size > 1)
+  assert.deepEqual([...new Set(run(wobble))], [300])
+  // A steady drag changes once per step, 3 px past the midpoint, both ways.
+  const out = run([0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30])
+  assert.deepEqual(out, [300, 300, 300, 300, 310, 310, 310, 310, 310, 320, 320, 320, 320, 320, 330, 330])
+  const back = run([30, 28, 26, 24, 22, 20, 18, 16, 14, 12, 10, 8, 6, 4, 2, 0])
+  assert.deepEqual(back, [330, 330, 330, 330, 320, 320, 320, 320, 320, 310, 310, 310, 310, 310, 300, 300])
+  // A neighbour match holds a little beyond its capture distance, then lets go.
+  const n = run([39, 41, 47, 55, 58, 60])
+  assert.deepEqual(n, [347, 347, 347, 347, 347, 360])
+  // Snapping off (Alt) stays pixel exact.
+  assert.deepEqual(run([0, 1, 2, 3, 4, 5], { snap: false }), [300, 301, 302, 303, 304, 305])
+  // The result only depends on the pointer and the previous size: replaying gives the same sizes.
+  assert.deepEqual(run(wobble), run(wobble))
+})

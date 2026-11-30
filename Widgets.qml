@@ -1545,7 +1545,7 @@ PanelWindow {
         var editor = root.config.editor || {}
         var r = Resize.resize(s.start, handle, { x: dx, y: dy }, s.limits, s.neighbours,
           { snap: !snapOff, snapNeighbours: !snapOff && editor.snapToCards !== false,
-            step: 10, snapDistance: 8, gap: root.cardSpacing })
+            step: 10, snapDistance: 8, gap: root.cardSpacing, previous: s.last })
         var key = [r.x, r.y, r.width, r.height, snapOff].join()
         if (key === s.lastKey) return
         s.lastKey = key

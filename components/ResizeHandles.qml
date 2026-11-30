@@ -2,6 +2,7 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 import "../lib/WidgetTokens.js" as T
+import "../lib/SizeTier.js" as Tier
 
 // Edge and corner resize grips for one card, shown only in edit mode.
 //
@@ -32,6 +33,9 @@ Item {
   property bool limitWidth: false
   property bool limitHeight: false
 
+  // Grab areas never take more than a third of a side (a quarter for edge
+  // strips), so even a 120 x 56 card keeps a free middle to move it by.
+  readonly property var hitSizes: Tier.handleSizes(root.width, root.height, T.handle.edgeHit, T.handle.cornerHit)
   readonly property string activeHandle: pointerState.handle
   readonly property bool active: pointerState.handle !== ""
   readonly property bool activeIsLimited: (activeEdges.east || activeEdges.west ? root.limitWidth : false)
@@ -101,8 +105,8 @@ Item {
       readonly property bool atSouth: name.indexOf("s") !== -1
       readonly property bool engaged: area.containsMouse || root.activeHandle === name
       readonly property bool limited: root.activeHandle === name && root.activeIsLimited
-      readonly property real hit: T.handle.edgeHit
-      readonly property real corners: T.handle.cornerHit
+      readonly property real hit: vertical ? root.hitSizes.edgeY : root.hitSizes.edgeX
+      readonly property real corners: root.hitSizes.corner
 
       // Corner squares sit in each corner; edge strips fill what is between.
       x: corner ? (atWest ? 0 : root.width - width) : (vertical ? corners : (atWest ? 0 : root.width - width))
@@ -128,10 +132,11 @@ Item {
       // Corner: a small round grip tucked inside the card's rounded corner.
       Rectangle {
         visible: grip.corner
-        x: grip.atWest ? T.handle.inset : grip.width - width - T.handle.inset
-        y: grip.atNorth ? T.handle.inset : grip.height - height - T.handle.inset
-        width: T.handle.grip
-        height: T.handle.grip
+        readonly property real inset: Math.min(T.handle.inset, Math.max(0, (grip.width - width) / 2))
+        x: grip.atWest ? inset : grip.width - width - inset
+        y: grip.atNorth ? inset : grip.height - height - inset
+        width: Math.min(T.handle.grip, grip.width)
+        height: width
         radius: width / 2
         color: grip.limited ? root.limitColor : root.accentColor
         border.width: 1

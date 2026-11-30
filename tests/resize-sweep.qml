@@ -254,7 +254,34 @@ ShellRoot {
         return { x: x, y: y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }
       }
 
+      // SWEEP_PERF=1: cost of one live-resize step (config -> layout of every
+      // child), as a drag produces them: 300 steps of 2 px per card.
+      function layoutAll(item) {
+        var n = 1
+        var kids = item.children
+        for (var i = 0; i < kids.length; i++) n += layoutAll(kids[i]) + (kids[i].x + kids[i].width > -1e9 ? 0 : 0)
+        return n
+      }
+      function test_perf() {
+        if (!Quickshell.env("SWEEP_PERF")) return
+        fillFixtures()
+        for (var c of ["systemMonitor", "battery", "media", "topProcesses", "networkSpeed", "diskUsage", "temperature"]) {
+          for (var k in holders) holders[k].visible = (k === c)
+          place(c, 300, 200)
+          wait(30)
+          var t0 = Date.now(), items = 0
+          for (var i = 0; i < 300; i++) {
+            place(c, 300 + 2 * i, 200 + i)
+            items = layoutAll(holders[c].w)
+          }
+          var ms = (Date.now() - t0) / 300
+          wait(30)
+          console.log("SWEEP_PERF " + c + " " + ms.toFixed(2) + " ms/step, " + items + " items")
+        }
+      }
+
       function test_sweep() {
+        if (Quickshell.env("SWEEP_PERF")) return
         fillFixtures()
         var cards = envList("SWEEP_CARDS", ["systemMonitor", "battery", "media", "topProcesses", "networkSpeed", "diskUsage", "temperature"])
         var widths = envList("SWEEP_WIDTHS", ["120", "200", "340", "640", "1300"]).map(Number)
