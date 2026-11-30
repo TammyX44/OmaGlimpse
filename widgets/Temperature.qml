@@ -336,6 +336,7 @@ BorderSurface {
       root.cpuAvailable = false
       root.cpuTempPath = ""
       root.recomputeAggregates()
+      root.feedAlert()
     }
   }
 

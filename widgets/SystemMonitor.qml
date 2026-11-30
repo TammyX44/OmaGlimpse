@@ -237,6 +237,7 @@ BorderSurface {
       root.memReady = false
       root.ramUsedGb = root.ramFreeGb = 0
       root.recordHistory("ram", Date.now(), null)
+      ramAlert.feed(NaN)
     }
   }
 

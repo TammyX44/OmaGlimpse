@@ -63,6 +63,19 @@ ShellRoot {
       var end = Date.now() + ms
       while (Date.now() < end) { item("temperature").updateCpuTemp(String(celsius * 1000)); wait(100) }
     }
+    // The machine's real CPU temperature (the card re-reads it when shown
+    // again), or NaN if it cannot be read.
+    function realCpuTemp() {
+      var path = item("temperature").cpuTempPath
+      if (!path) return NaN
+      try {
+        var x = new XMLHttpRequest()
+        x.open("GET", "file://" + path, false)
+        x.send()
+        var v = Number(String(x.responseText).trim()) / 1000
+        return isFinite(v) ? v : NaN
+      } catch (e) { return NaN }
+    }
     function dfReading(rows) {
       item("diskUsage").updateDisks("Mounted on Size Used Avail Use% Filesystem\n"
         + rows.map(function(r) { return r[0] + " 100G " + r[1] + "G " + (100 - r[1]) + "G " + r[1] + "% /dev/" + r[2] }).join("\n"))
@@ -183,7 +196,17 @@ ShellRoot {
       wait(400)
       desktop.workspaceOverride = 1
       wait(700)
-      compare(card("temperature").alertLevel, 0, "a reading from before the pause does not count")
+      // Showing the card reads the real /proc files once, whatever the
+      // machine is doing: put calm readings back before looking at the rim.
+      holdRam(40, 700)
+      holdCpu(10, 700)
+      // A real sensor that is itself hot right now would legitimately warm
+      // the card once it is read again; only a calm machine can show that
+      // the old 99 does not count.
+      var realTemp = realCpuTemp()
+      if (!(realTemp >= 70)) compare(card("temperature").alertLevel, 0, "a reading from before the pause does not count")
+      holdTemp(50, 300)
+      wait(600)
       holdTemp(50, 300)
       compare(card("temperature").alertLevel, 0)
       holdCpu(97, 150)

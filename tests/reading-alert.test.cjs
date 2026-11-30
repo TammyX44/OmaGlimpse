@@ -87,15 +87,40 @@ test('dueAt says when a pending change lands without new readings', () => {
   assert.equal(b.level, 1)
 })
 
-test('no reading drops a pending change and keeps the shown level', () => {
+test('no reading drops a pending change and never starts a level', () => {
   let s = A.step(A.initial(), 99, 0, cpu)
   s = A.step(s, null, 2000, cpu)
   assert.equal(s.level, 0); assert.equal(s.dueAt, 0)
   s = A.step(s, 99, 3000, cpu)
   assert.equal(s.dueAt, 8000, 'the wait starts again')
-  let red = run([99, 99, 99, 99, 99, 99], cpu).state
-  red = A.step(red, NaN, 7000, cpu)
+  // A dash is not 0 and not high: any number of them leaves a calm card calm.
+  for (const gap of [undefined, null, NaN, 'x', Infinity]) {
+    let calm = A.step(A.initial(), gap, 1000, cpu)
+    for (let i = 2; i < 40; i++) calm = A.step(calm, gap, i * 1000, cpu)
+    assert.equal(calm.level, 0); assert.equal(calm.dueAt, 0)
+  }
+})
+
+test('a shown level rides out a short gap, then settles when readings stay missing', () => {
+  const red = run([99, 99, 99, 99, 99, 99], cpu).state
   assert.equal(red.level, 2)
+  let s = A.step(red, NaN, 7000, cpu)
+  assert.equal(s.level, 2); assert.equal(s.dueAt, 10000)
+  s = A.step(s, NaN, 9000, cpu)
+  assert.equal(s.level, 2, 'a gap shorter than the release time keeps the level')
+  assert.equal(s.dueAt, 10000, 'the wait is not restarted by more gaps')
+  s = A.step(s, NaN, 10000, cpu)
+  assert.equal(s.level, 0)
+  // A reading that comes back high before then cancels the wait.
+  s = A.step(red, NaN, 7000, cpu)
+  s = A.step(s, 99, 8000, cpu)
+  assert.equal(s.level, 2); assert.equal(s.dueAt, 0)
+  // Battery put on the charger: the reading goes missing, the warning goes.
+  let b = run([8, 8, 8, 8, 8, 8], battery).state
+  assert.equal(b.level, 2)
+  b = A.step(b, NaN, 7000, battery)
+  b = A.step(b, NaN, 10000, battery)
+  assert.equal(b.level, 0)
 })
 
 test('custom timing and bad input never throw', () => {

@@ -11,7 +11,7 @@ for dir in widgets components settings lib scripts; do ln -s "$repo/$dir" "$stag
 cp "$repo/tests/reading-alert-ui.qml" "$stage/shell.qml"
 cp "$repo/tests/reading-alert-config.json" "$stage/config.json"
 status=0
-ALERT_TEST_CONFIG="$stage/config.json" \
+QML_XHR_ALLOW_FILE_READ=1 ALERT_TEST_CONFIG="$stage/config.json" \
   QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=basic QT_QUICK_BACKEND=software \
   timeout 60s qs --no-color -p "$stage/shell.qml" > "$stage/result.log" 2>&1 || status=$?
 # The offscreen theme singleton has no colours here; that noise is not ours.

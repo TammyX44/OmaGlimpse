@@ -153,6 +153,7 @@ BorderSurface {
       root.errorMessage = ""
     } else {
       root.errorMessage = root.pendingStderr.trim() || "Unable to read disk usage"
+      diskAlert.feed(NaN)
     }
     if (root.refreshQueued) {
       root.refreshQueued = false
