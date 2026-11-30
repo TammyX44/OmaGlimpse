@@ -59,3 +59,24 @@ test('custom colors accept only supported six/eight digit hex values', () => {
   for (const value of ['', '#fff', '#12345', '#123456789', 'red', null, undefined])
     assert.equal(theme.normalizeHex(value), '', String(value))
 })
+
+test('oversized configuration is rejected before JSON parsing', () => {
+  const raw = '{"a":"' + 'x'.repeat(256 * 1024) + '"}'
+  const result = config.parseConfigResult(raw)
+  assert.equal(result.ok, false)
+  assert.match(result.error, /size limit/)
+})
+
+test('positions, network interface and mount lists are bounded', () => {
+  const cfg = config.parseConfig(JSON.stringify({ widgets: {
+    battery: { x: 1e30, y: -40 },
+    networkSpeed: { interface: 'very-long-interface-name' },
+    diskUsage: { mounts: ['/a', '/a', '/b\n', 'relative', ...Array.from({length: 40}, (_, i) => '/m' + i)] }
+  }}))
+  assert.equal(cfg.widgets.battery.x, 100000)
+  assert.equal(cfg.widgets.battery.y, -1)
+  assert.equal(cfg.widgets.networkSpeed.interface, 'auto')
+  assert.deepEqual(cfg.widgets.diskUsage.mounts.slice(0, 2), ['/a', '/b'])
+  assert.equal(cfg.widgets.diskUsage.mounts.length, 32)
+  assert.equal(config.parseConfig('{"widgets":{"networkSpeed":{"interface":"wlan0"}}}').widgets.networkSpeed.interface, 'wlan0')
+})
