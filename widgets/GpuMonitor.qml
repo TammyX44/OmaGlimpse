@@ -54,7 +54,7 @@ Item {
       return device.vendor === "nvidia" && sample && sample.runtimeReady && !sample.sleeping
     }).map(function(device) { return device.id })
     if (!ids.length) return
-    nvidiaProc.command = ["timeout", "5s", "nvidia-smi", "-i", ids.join(","),
+    nvidiaProc.command = ["timeout", "--kill-after=1s", "5s", "nvidia-smi", "-i", ids.join(","),
       "--query-gpu=pci.bus_id,name,utilization.gpu,memory.used,memory.total,temperature.gpu", "--format=csv,noheader,nounits"]
     nvidiaProc.running = true
   }

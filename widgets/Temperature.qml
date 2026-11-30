@@ -313,7 +313,7 @@ BorderSurface {
   Process {
     id: cpuFindProc
     objectName: "temperatureDiscovery"
-    command: ["sh", "-c", "for z in /sys/class/thermal/thermal_zone*; do type=$(cat \"$z/type\" 2>/dev/null); if printf '%s\\n' \"$type\" | grep -Eqi '^(x86_pkg_temp|cpu[-_ ]?thermal|tcpu([_-].*)?|tctl|soc[_-]thermal|coretemp)$'; then if [ -r \"$z/temp\" ]; then echo \"$z/temp\"; exit 0; fi; fi; done; for n in /sys/class/hwmon/hwmon*/name; do name=$(cat \"$n\" 2>/dev/null); case \"$name\" in coretemp|k10temp|zenpower|cpu_thermal) if [ -r \"${n%/name}/temp1_input\" ]; then echo \"${n%/name}/temp1_input\"; exit 0; fi;; esac; done; for z in /sys/class/thermal/thermal_zone*; do type=$(cat \"$z/type\" 2>/dev/null); if printf '%s\\n' \"$type\" | grep -Eqi 'acpi|cpu|core'; then if [ -r \"$z/temp\" ]; then echo \"$z/temp\"; exit 0; fi; fi; done; echo ''"]
+    command: ["timeout", "--kill-after=0.5s", "2s", "sh", "-c", "for z in /sys/class/thermal/thermal_zone*; do type=$(cat \"$z/type\" 2>/dev/null); if printf '%s\\n' \"$type\" | grep -Eqi '^(x86_pkg_temp|cpu[-_ ]?thermal|tcpu([_-].*)?|tctl|soc[_-]thermal|coretemp)$'; then if [ -r \"$z/temp\" ]; then echo \"$z/temp\"; exit 0; fi; fi; done; for n in /sys/class/hwmon/hwmon*/name; do name=$(cat \"$n\" 2>/dev/null); case \"$name\" in coretemp|k10temp|zenpower|cpu_thermal) if [ -r \"${n%/name}/temp1_input\" ]; then echo \"${n%/name}/temp1_input\"; exit 0; fi;; esac; done; for z in /sys/class/thermal/thermal_zone*; do type=$(cat \"$z/type\" 2>/dev/null); if printf '%s\\n' \"$type\" | grep -Eqi 'acpi|cpu|core'; then if [ -r \"$z/temp\" ]; then echo \"$z/temp\"; exit 0; fi; fi; done; echo ''"]
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: {
       if (!root.samplingActive) return
       root.cpuChecked = true
@@ -343,7 +343,7 @@ BorderSurface {
   Process {
     id: fanProc
     objectName: "fanSamplingProcess"
-    command: ["sh", "-c", "max=-1; for f in /sys/class/hwmon/*/fan*_input; do if [ -r \"$f\" ]; then val=$(cat \"$f\" 2>/dev/null); case \"$val\" in ''|*[!0-9]*) continue;; esac; if [ \"$val\" -gt \"$max\" ]; then max=$val; fi; fi; done; echo \"$max\""]
+    command: ["timeout", "--kill-after=0.5s", "2s", "sh", "-c", "max=-1; for f in /sys/class/hwmon/*/fan*_input; do if [ -r \"$f\" ]; then val=$(cat \"$f\" 2>/dev/null); case \"$val\" in ''|*[!0-9]*) continue;; esac; if [ \"$val\" -gt \"$max\" ]; then max=$val; fi; fi; done; echo \"$max\""]
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.updateFan(text) }
   }
 
