@@ -30,37 +30,21 @@ function hexColor(value) {
   }
 }
 
-function parseColorsToml(file) {
-  const out = {}
-  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
-    const match = line.match(/^\s*([A-Za-z0-9_-]+)\s*=\s*["']?(#[0-9A-Fa-f]{6})/)
-    if (match) out[match[1]] = match[2]
-  }
-  return out
-}
-
 function readThemes() {
-  const root = '/usr/share/omarchy/themes'
-  const themes = []
-  for (const name of fs.readdirSync(root).sort()) {
-    const file = path.join(root, name, 'colors.toml')
-    if (!fs.existsSync(file)) continue
-    const colors = parseColorsToml(file)
-    if (!colors.background || !colors.foreground) continue
+  // Snapshot the resolved palette values so the same themes run in CI and locally.
+  const palettes = require('./fixtures/omarchy-theme-colors.json')
+  return Object.entries(palettes).map(([name, colors]) => {
     const background = hexColor(colors.background)
-    themes.push({
-      name: name,
-      file: file,
-      colors: colors,
-      background: background,
+    return {
+      name,
+      background,
       foreground: hexColor(colors.foreground),
-      accent: hexColor(colors.accent || colors.blue || colors.foreground),
-      urgent: hexColor(colors.red || colors.color1 || colors.foreground),
-      warning: hexColor(colors.yellow || colors.color3 || colors.accent || colors.foreground),
+      accent: hexColor(colors.accent),
+      urgent: hexColor(colors.urgent),
+      warning: hexColor(colors.warning),
       light: glass.luminance(background) >= 0.5
-    })
-  }
-  return themes
+    }
+  })
 }
 
 function installTheme(themeSpec) {
