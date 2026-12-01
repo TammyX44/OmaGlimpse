@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.4.0" src="https://img.shields.io/badge/version-3.4.0-blue">
+  <img alt="Version 3.4.1" src="https://img.shields.io/badge/version-3.4.1-blue">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Omarchy plugin" src="https://img.shields.io/badge/Omarchy-plugin-orange">
   <img alt="Quickshell and QML" src="https://img.shields.io/badge/Quickshell-QML-lightgrey">
@@ -77,7 +77,7 @@ Cards have three global material styles in settings:
 
 ## Requirements
 
-- Omarchy with the Quickshell-based `omarchy-shell` and its plugin commands.
+- Omarchy 4.5 or newer, with the Quickshell-based `omarchy-shell` and its plugin commands.
 - Standard Linux `/proc` and `/sys` interfaces, Python 3 for process snapshots, and `df`, `timeout` and a POSIX shell for disk and sensor readings.
 
 Optional, for specific features:
@@ -256,7 +256,7 @@ Fields keep cursor navigation, mouse selection, select-all, copy and cut, and bo
 OmaGlimpse registers an IPC target named `io.github.tammyx44.omaglimpse`, so you can drive it from keybindings or scripts:
 
 ```bash
-qs ipc --path /usr/share/omarchy/shell call io.github.tammyx44.omaglimpse openSettings
+omarchy-shell io.github.tammyx44.omaglimpse openSettings
 ```
 
 | Function | What it does |
@@ -270,7 +270,7 @@ qs ipc --path /usr/share/omarchy/shell call io.github.tammyx44.omaglimpse openSe
 | `rescan` | Reload the config file. |
 | `status` | Print card positions, config and save state, GPU discovery and media state as JSON. |
 
-If Omarchy is installed somewhere other than `/usr/share/omarchy/shell`, change the `--path` value to match.
+`omarchy-shell` finds the running shell from `$OMARCHY_PATH`, so it also works with a custom or dev-linked Omarchy checkout. `qs ipc --path "$OMARCHY_PATH/shell" call io.github.tammyx44.omaglimpse <function>` still works too.
 
 ## Project structure
 
