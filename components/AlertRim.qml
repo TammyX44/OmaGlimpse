@@ -19,7 +19,8 @@ Item {
   // Last shown level, so red fades out red instead of turning amber first.
   property int shownLevel: 1
   onLevelChanged: if (rim.level > 0) rim.shownLevel = Math.min(2, rim.level)
-  readonly property color tone: Theme.resolveStatusColor(rim.shownLevel >= 2 ? Commons.Color.urgent : Commons.Color.warning)
+  readonly property color warningTone: Commons.Color.warning || "#e0af68"
+  readonly property color tone: Theme.resolveStatusColor(rim.shownLevel >= 2 ? Commons.Color.urgent : rim.warningTone)
   // True only while the indicator is on screen at full strength.
   property bool settled: false
   readonly property bool critical: rim.shownLevel >= 2

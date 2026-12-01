@@ -164,9 +164,10 @@ ShellRoot {
     function test_d_sustained_ram_is_amber_and_hysteresis_holds_it() {
       holdRam(93, 600)
       compare(card("systemMonitor").alertLevel, 1)
-      verify(same(rim("systemMonitor").tone, Commons.Color.warning), "amber is the theme's warning colour")
+      var expectedWarning = Commons.Color.warning || Qt.color("#e0af68")
+      verify(same(rim("systemMonitor").tone, expectedWarning), "amber is the theme's warning colour")
       verify(Math.abs(tint("systemMonitor").color.a - 0.04) < 0.005, "warning tint alpha is 0.04")
-      verify(same(dot("systemMonitor").color, Commons.Color.warning), "amber dot uses the theme warning colour")
+      verify(same(dot("systemMonitor").color, expectedWarning), "amber dot uses the theme warning colour")
       holdRam(89, 500) // inside the 2-point margin under 90
       compare(card("systemMonitor").alertLevel, 1)
       holdRam(60, 500)
