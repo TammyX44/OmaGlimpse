@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.4.1" src="https://img.shields.io/badge/version-3.4.1-blue">
+  <img alt="Version 3.4.2" src="https://img.shields.io/badge/version-3.4.2-blue">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Omarchy plugin" src="https://img.shields.io/badge/Omarchy-plugin-orange">
   <img alt="Quickshell and QML" src="https://img.shields.io/badge/Quickshell-QML-lightgrey">
@@ -50,7 +50,7 @@ Cards have three global material styles in settings:
 
 - **Flat** — the classic translucent card surface.
 - **Frosted** — the default. Hyprland blurs what is behind each rounded card, and the plugin adds a restrained theme-coloured tint, top highlight and 1 px inner edge.
-- **Liquid** — adds refraction over supported still wallpapers, with a clearer tint and stronger edge light. A static inner contour replaces the refraction when wallpaper sampling is unavailable.
+- **Liquid** — adds refraction over supported still wallpapers, with a clearer tint and stronger edge light. A static inner contour replaces the refraction when wallpaper sampling is unavailable, including for wallpapers over 32 MB, over 48 megapixels or wider or taller than 16384 px, which are never decoded.
 
 **Material strength** runs from clear glass (0) to a heavy frost (100). On a still wallpaper the card blurs that image itself, up to about 48 px, and deepens the tint, edge and shadow. Hyprland's `decoration.blur` settings still apply underneath and are not changed by the slider. A video wallpaper is not sampled, so the slider only changes tint, edge and shadow there. Quickshell cannot report whether the compositor accepted the blur request, so Frosted and Liquid keep enough tint to remain readable even when compositor blur is unavailable; there are no animated effects to disable for reduced motion. Older `blurEnabled` / `blurIntensity` settings migrate automatically to Flat/Frosted and Material strength.
 
