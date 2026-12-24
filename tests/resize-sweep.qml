@@ -6,6 +6,7 @@ import "widgets"
 import "components"
 import "lib/WidgetConfig.js" as Config
 import "lib/SizeTier.js" as Tier
+import "lib/Christmas.js" as Christmas
 
 // Lays every card out at a grid of sizes, exactly as Widgets.qml shows it
 // (same content scale and virtual config), and checks what a user would see:
@@ -15,6 +16,7 @@ import "lib/SizeTier.js" as Tier
 //  - no text under the readable floor (Tier.minFont, after the content scale)
 //  - the card is the size that was asked for (or its reported minimum)
 //  - content fills the card (no large dead areas)
+//  - with SWEEP_CHRISTMAS=1, no text touches the garland or its ornament
 // SWEEP_WIDTHS / SWEEP_HEIGHTS / SWEEP_CARDS choose the grid, SWEEP_OUT saves a
 // PNG per case. Prints SWEEP_CASE lines (JSON) and SWEEP_TOTAL at the end.
 ShellRoot {
@@ -23,6 +25,7 @@ ShellRoot {
   // SWEEP_ALERT=1|2 draws the sustained-reading rim (as Widgets.qml does) on
   // every case, checks it covers exactly the card, and shows it in the PNGs.
   readonly property int alertLevel: Number(Quickshell.env("SWEEP_ALERT") || 0)
+  readonly property bool christmas: Quickshell.env("SWEEP_CHRISTMAS") === "1"
   Timer { interval: 300; running: true; onTriggered: suite.ready = true }
 
   component FixturePlayer: QtObject {
@@ -248,6 +251,17 @@ ShellRoot {
             var o = inter(texts[i].r, texts[j].r)
             if (o && o.w > 1.5 && o.h > 1.5) problems.push("overlap " + texts[i].label + " / " + texts[j].label)
           }
+        if (suite.christmas) {
+          // Text boxes include leading, so the ink starts a little below the top.
+          var areas = Christmas.coveredAreas(id, cw, chh)
+          texts.forEach(function(t) {
+            var ink = { x: t.r.x * scale, y: (t.r.y + 0.14 * t.r.h) * scale, w: t.r.w * scale, h: 0.72 * t.r.h * scale }
+            areas.forEach(function(area, n) {
+              var hit = inter(ink, area)
+              if (hit && hit.w > 1.5 && hit.h > 1.5) problems.push((n ? "ornament" : "garland") + " behind text " + t.label + " by " + hit.w.toFixed(0) + "x" + hit.h.toFixed(0))
+            })
+          })
+        }
         if (suite.alertLevel > 0) {
           var rimItem = null
           for (var ri = 0; ri < holder.children.length; ri++) if (holder.children[ri].objectName === "rim") rimItem = holder.children[ri]

@@ -589,6 +589,51 @@ PanelWindow {
             }
           }
 
+          // Christmas decorations
+          Row {
+            width: parent.width
+            spacing: 12
+            height: 36
+
+            Text {
+              textFormat: Text.PlainText
+              text: "Christmas"
+              color: panel.textColor
+              font.family: Style.font.family
+              font.pixelSize: 13
+              width: 120
+              anchors.verticalCenter: parent.verticalCenter
+            }
+
+            WidgetDropdown {
+              objectName: "christmasMode"
+              width: parent.width - 120 - 12
+              height: 36
+              label: "Christmas decorations"
+              showLabel: false
+              value: (panel.config.global && panel.config.global.christmas) || "auto"
+              hostActive: panel.visible
+              dismissRevision: panel.menuRevision
+              options: [
+                { value: "auto", label: "Auto" },
+                { value: "on", label: "On" },
+                { value: "off", label: "Off" }
+              ]
+              onChanged: function(value) { panel.globalConfigChanged("christmas", value) }
+            }
+          }
+
+          Text {
+            width: parent.width
+            text: "Snowy garlands and an ornament for each card. Auto shows them from 1 December to 6 January."
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            color: Qt.rgba(panel.textColor.r, panel.textColor.g, panel.textColor.b, 0.65)
+            font.family: Style.font.family
+            font.pixelSize: 11
+            bottomPadding: 4
+          }
+
           // Sustained-reading highlight, all cards (each card can opt out)
           Toggle {
             objectName: "readingAlertsToggle"

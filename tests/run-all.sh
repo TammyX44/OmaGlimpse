@@ -21,5 +21,8 @@ SWEEP_CARDS=${SWEEP_CARDS:-systemMonitor,battery,media,topProcesses,networkSpeed
 # The same cards with the sustained-reading rim on: it must cover exactly the card.
 SWEEP_ALERT=2 SWEEP_CARDS=systemMonitor,temperature,diskUsage,battery \
   sh tests/run-resize-sweep.sh --strict > "$log/a.log" 2>&1 || { fail=$((fail + 1)); echo "FAIL alert sweep"; head "$log/a.log"; }
+# Christmas decorations: no text may touch the garland or its ornament.
+SWEEP_CHRISTMAS=1 SWEEP_WIDTHS=120,200,240,400,1300 SWEEP_HEIGHTS=56,110,150,280 \
+  sh tests/run-resize-sweep.sh --strict > "$log/c.log" 2>&1 || { fail=$((fail + 1)); echo "FAIL christmas sweep"; head "$log/c.log"; }
 echo "ALL-DONE fail=$fail"
 [ "$fail" = 0 ]
