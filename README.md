@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.4.2" src="https://img.shields.io/badge/version-3.4.2-blue">
+  <img alt="Version 3.5.0" src="https://img.shields.io/badge/version-3.5.0-blue">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Omarchy plugin" src="https://img.shields.io/badge/Omarchy-plugin-orange">
   <img alt="Quickshell and QML" src="https://img.shields.io/badge/Quickshell-QML-lightgrey">
@@ -121,6 +121,8 @@ Run `omarchy plugin remove` and select `io.github.tammyx44.omaglimpse` from the 
 Click the OmaGlimpse button in the bar, or right-click any card and choose **Open full settings**. The panel lets you enable cards, set appearance and sizes, pick a position preset (left, right, top, bottom, center or spread), and enter edit mode to drag cards.
 
 **Config file.** Settings are saved to `~/.config/omarchy/tammy-widgets.json`. The filename is kept from the earlier OmaWidgets name so existing preferences carry over. The file is created on first save, the plugin reloads it when it changes, and you can edit it by hand. If it contains invalid JSON, fix it or use **Reset to defaults** in the panel, which asks for confirmation. Writes are atomic and debounced, but unsaved changes are not guaranteed to survive a power failure or a forced kill.
+
+**Christmas decorations.** From 1 December to 6 January every card wears a snowy garland with its own ornament: baubles, letters to Santa, a gold star, stockings, candy canes, presents, or a bow with bells. The media card shows a winter scene while nothing is playing. Set **Christmas** to **On** to keep them all year or **Off** to hide them. The decorations sit behind the readings, take no clicks and are still pictures, so they do not animate in the background.
 
 <details>
 <summary><strong>Layout editor and monitor setups</strong></summary>

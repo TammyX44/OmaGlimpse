@@ -452,7 +452,8 @@ test('real Qt media layout fits compact dimensions and keeps playback usable', {
     fs.cpSync(path.join(repository, 'lib'), path.join(stage, 'lib'), { recursive: true })
     fs.cpSync(path.join(repository, 'scripts'), path.join(stage, 'scripts'), { recursive: true })
     fs.mkdirSync(path.join(stage, 'widgets'))
-    fs.copyFileSync(path.join(repository, 'widgets', 'ArtworkPlaceholder.qml'), path.join(stage, 'widgets', 'ArtworkPlaceholder.qml'))
+    for (const file of ['ArtworkPlaceholder.qml', 'MediaWinterScene.qml'])
+      fs.copyFileSync(path.join(repository, 'widgets', file), path.join(stage, 'widgets', file))
     const original = fs.readFileSync(path.join(repository, 'widgets', 'MediaWidget.qml'), 'utf8')
     const discovery = 'readonly property var players: Mpris.players ? Mpris.players.values : []'
     assert.ok(original.includes(discovery), 'update the isolated player injection after discovery changes')

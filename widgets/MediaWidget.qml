@@ -6,6 +6,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "../lib/WidgetConfig.js" as Config
+import "../lib/Christmas.js" as Christmas
 import "../lib/WidgetTheme.js" as Theme
 import "../lib/SamplingModel.js" as Sampling
 import "../lib/WidgetSizing.js" as Sizing
@@ -33,6 +34,8 @@ BorderSurface {
   property color textColor: Commons.Color.foreground
   property color accentColor: Commons.Color.accent
   property real cardRadius: T.radius.card
+  // Set by Widgets.qml: shows a winter scene while nothing is playing.
+  property bool christmas: false
   property real gaugeDiameter: 120
   property bool samplingEnabled: true
   property real samplingMultiplier: 1
@@ -579,6 +582,19 @@ BorderSurface {
       ? root.verticalMargin + Math.max(0, (root.height - root.contentInsets - root.playbackContentHeight) / 2)
       : root.verticalMargin
     height: root.hasMedia ? root.playbackContentHeight : root.height - 2 * root.verticalMargin
+
+    // --- Winter scene behind the placeholder ---
+    Loader {
+      active: root.christmas && !root.hasMedia
+        && Christmas.sceneFits(root.width * root.contentScale, root.height * root.contentScale)
+      x: -content.anchors.leftMargin
+      y: -content.anchors.topMargin
+      sourceComponent: MediaWinterScene {
+        width: root.width
+        height: root.height
+        radius: root.radius
+      }
+    }
 
     // --- Placeholder when no media ---
     Item {

@@ -7,6 +7,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "lib/WidgetConfig.js" as Config
+import "lib/Christmas.js" as Christmas
 import "lib/WidgetTheme.js" as Theme
 import "lib/WidgetLayout.js" as Layout
 import "lib/WidgetResize.js" as Resize
@@ -478,6 +479,19 @@ PanelWindow {
     ? root.config.global.materialStrength : Glass.DEFAULT_STRENGTH)
   readonly property bool glassEnabled: root.cardStyle !== Glass.STYLE_FLAT
 
+  // Christmas decorations. Auto follows the calendar, checked once an hour.
+  property date today: new Date()
+  readonly property string christmasMode: Christmas.normalizeMode(root.config && root.config.global
+    ? root.config.global.christmas : Christmas.DEFAULT_MODE)
+  readonly property bool christmasActive: Christmas.isActive(root.christmasMode, root.today)
+  Timer {
+    interval: 3600000
+    repeat: true
+    running: root.christmasMode === "auto"
+    triggeredOnStart: true
+    onTriggered: root.today = new Date()
+  }
+
   // One wallpaper texture for every liquid card. Flat and frosted never load it.
   Loader {
     id: wallpaperLoader
@@ -740,7 +754,7 @@ PanelWindow {
     var c = shallowClone(root.config)
     if (key === "cardRadius" || key === "gaugeDiameter" || key === "cardSpacing"
         || key === "cardStyle" || key === "materialStrength"
-        || key === "gaugeColorMode" || key === "readingAlerts") {
+        || key === "gaugeColorMode" || key === "readingAlerts" || key === "christmas") {
       c.global = shallowClone(c.global || {})
       c.global[key] = value
     } else if (key === "global" && typeof value === "object") {
@@ -1331,6 +1345,7 @@ PanelWindow {
     if ("samplingMultiplier" in item) item.samplingMultiplier = Qt.binding(function() { return samplingPolicy.samplingMultiplier })
     if (widgetId === "systemMonitor" || widgetId === "temperature") item.gpuMonitor = gpuMonitor
     if (widgetId === "systemMonitor") item.editMode = root.editMode
+    if (widgetId === "media") item.christmas = Qt.binding(function() { return root.christmasActive })
     root.updateCardMetric(item, widgetId)
   }
 
@@ -1567,6 +1582,14 @@ PanelWindow {
         anchors.fill: parent
         radius: root.cardRadius
         level: card.alertLevel
+      }
+
+      // Above the alert tint but below the content, so a reading or a status
+      // dot is never covered.
+      ChristmasTrim {
+        anchors.fill: parent
+        widgetId: card.widgetId
+        active: root.christmasActive && card.contentReady
       }
 
       // Edit mode highlight border (visual only)
